@@ -1,4 +1,4 @@
-"""EHKAM HR Portal - local functional prototype. Run: python server.py"""
+"""EHKAM ALMASAR - local functional prototype. Run: python server.py"""
 import requested_batch
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
@@ -249,11 +249,11 @@ def resend_send_reset(destination,code):
  sender=os.environ.get('RESEND_FROM_EMAIL','').strip()
  if not key.startswith('re_') or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',sender):
   raise RuntimeError('RESEND_NOT_CONFIGURED')
- subject='رمز استعادة كلمة المرور — إحكام الأعمال'
+ subject='رمز استعادة كلمة المرور — إحكام المسار'
  content=('رمز استعادة كلمة المرور الخاص بحسابك هو: '+code+'\n'
           'هذا الرمز صالح لمدة 10 دقائق. لا تشاركه مع أي شخص.\n'
           'إذا لم تطلب استعادة كلمة المرور، تجاهل هذه الرسالة.')
- payload={'from':'إحكام الأعمال <'+sender+'>','to':[destination], 'subject':subject, 'text':content}
+ payload={'from':'إحكام المسار <'+sender+'>','to':[destination], 'subject':subject, 'text':content}
  req=urllib.request.Request('https://api.resend.com/emails',data=json.dumps(payload,ensure_ascii=False).encode('utf-8'),
      headers={'Authorization':'Bearer '+key,'Content-Type':'application/json','Accept':'application/json',
               'User-Agent':'EHKAM-HR-Portal/1.0'},method='POST')

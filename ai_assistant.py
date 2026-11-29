@@ -243,7 +243,7 @@ def employee_facts_answer(c,u,question,core,company_id=None):
 def handle(h,c,u,path,method,core):
     if path!='/api/assistant':return False
     if method=='GET':
-        h.write({'enabled':True,'mode':'local_guidance','brand':'مساعد إحكام الإرشادي — System أحكام الأعمال','conversation_turns':3});return True
+        h.write({'enabled':True,'mode':'local_guidance','brand':'مساعد إحكام الإرشادي — سيستم إحكام المسار','conversation_turns':3});return True
     if method!='POST':core.fail('طريقة غير مسموحة',405)
     d=h.input();question=d.get('question')
     if not isinstance(question,str) or not 2<=len(question.strip())<=1200:core.fail('اكتب سؤالًا من حرفين إلى 1200 حرف')
