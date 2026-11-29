@@ -177,7 +177,7 @@
 .topbar #logout{position:absolute;left:20px;top:22px;color:var(--green);background:#e7f3ed;border-color:#d8e8de;white-space:nowrap}
 @media(max-width:760px){.topbar{padding-left:150px}.topbar #logout{left:12px;top:16px;padding:9px 10px;font-size:12px}.topbar>div:not(.user-pill){min-width:0}.topbar p{overflow-wrap:anywhere}}
 
-/* EHKAM logo greeting: the existing brand asset stays unchanged. */
+/* EHKAM opening animation. */
 .ehkam-intro{position:fixed;inset:0;height:100%;height:100dvh;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);z-index:10000;display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,#fff 0,#f2f7f4 62%,#e5eee8 100%);color:var(--green);outline:none;animation:ehkam-intro-exit .4s 6.4s ease-in forwards}
 .intro-lockup{position:relative;--logo-width:clamp(290px,32vw,380px);--logo-gap:clamp(24px,3vw,42px);width:min(1100px,92vw);height:320px}
 .intro-logo{position:absolute;left:var(--logo-final-left,calc(var(--logo-width)/2));top:50%;width:var(--logo-width);transform:translate(-50%,-50%);animation:ehkam-logo-arrive .6s cubic-bezier(.2,.7,.25,1) both,ehkam-logo-position .8s 1.65s cubic-bezier(.22,.7,.2,1) both;mix-blend-mode:multiply}
@@ -192,7 +192,7 @@
 @keyframes ehkam-logo-shine{0%{opacity:0;transform:translateX(-240px) skewX(-15deg)}15%{opacity:.75}85%{opacity:.75}100%{opacity:0;transform:translateX(500px) skewX(-15deg)}}
 @keyframes ehkam-intro-exit{to{opacity:0;visibility:hidden;pointer-events:none}}
 @keyframes ehkam-logo-position{from{left:50%;top:50%}to{left:var(--logo-final-left,calc(var(--logo-width)/2));top:var(--logo-final-top,50%)}}
-@media(max-width:900px){.intro-lockup{--logo-width:clamp(108px,34vw,180px);--logo-gap:18px;--logo-final-top:50%;--logo-final-left:calc(var(--logo-width)/2);width:min(92vw,540px);height:260px}.intro-name{left:calc(var(--logo-width) + var(--logo-gap));top:50%;width:calc(100% - var(--logo-width) - var(--logo-gap));flex-direction:column;align-items:flex-start;gap:2px;font-size:clamp(24px,6.4vw,34px);line-height:1.4;text-align:left}}
+@media(max-width:900px){.intro-lockup{--logo-width:clamp(130px,44vw,230px);--logo-gap:18px;--logo-final-top:50%;--logo-final-left:calc(var(--logo-width)/2);width:min(92vw,540px);height:260px}.intro-name{left:calc(var(--logo-width) + var(--logo-gap));top:50%;width:calc(100% - var(--logo-width) - var(--logo-gap));flex-direction:column;align-items:flex-start;gap:2px;font-size:clamp(24px,6.4vw,34px);line-height:1.4;text-align:left}}
 @media(max-height:480px) and (orientation:landscape){.intro-lockup{--logo-width:clamp(150px,28vw,220px);--logo-final-top:50%;--logo-final-left:calc(var(--logo-width)/2);width:min(94vw,800px);height:min(70dvh,250px)}.intro-logo{top:50%}.intro-name{top:50%;flex-direction:row;align-items:center;width:calc(100% - var(--logo-width) - var(--logo-gap));font-size:clamp(22px,3.5vw,32px)}}
 @media(prefers-reduced-motion:reduce){.ehkam-intro{animation:ehkam-intro-exit .01s 1.09s forwards}.intro-logo,.intro-face,.intro-face-eye,.intro-face-smile,.intro-name,.intro-word,.intro-logo-shine{animation:none}.intro-face-smile{stroke-dashoffset:0}.intro-logo-shine{display:none}}
 @media print{.ehkam-intro{display:none!important}}
@@ -210,3 +210,6 @@
 .attendance-summary strong{font-size:16px;color:var(--green);font-variant-numeric:tabular-nums}
 .attendance-summary small{font-size:11px;line-height:1.8}
 @media(max-width:660px){.attendance-summary{gap:4px;padding:8px}.attendance-summary section{padding:6px}.attendance-summary strong{font-size:13px}}
+
+.sidebar .brand:has(.brand-logo-img){flex-direction:column;align-items:flex-start}
+.brand-logo-img{display:block;width:100%;height:auto;border-radius:8px;padding:6px;background:#fefefe}

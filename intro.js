@@ -37,7 +37,7 @@
  intro.focus({preventScroll:true});
  // A missing/slow image must not trap the user behind the opening.
  readyTimer=setTimeout(finish,4000);
- const image=new Image();image.src=new URL('./ehkam-icon.png',document.baseURI).href;
+ const image=new Image();image.src=intro.querySelector('.intro-logo-image').getAttribute('href');
  if(image.decode)image.decode().then(markReady,finish);
  else if(image.complete){if(image.naturalWidth)markReady();else finish()}
  else{image.onload=markReady;image.onerror=finish}
