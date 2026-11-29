@@ -419,22 +419,18 @@ def handle(h,c,u,path,method,core):
             AND ((start_date IS NOT NULL AND start_date<?) OR (end_date IS NOT NULL AND end_date>?)
                  OR (type='termination' AND status='approved' AND json_extract(details,'$.last_work_day')>?))
             ORDER BY id""",(e['id'],old['id'],start,end,end))]
-        if c.execute("SELECT 1 FROM absences WHERE contract_id=? AND (day<? OR day>?)",(old['id'],start,end)).fetchone():
-            core.fail('التواريخ الجديدة تخلي حركة غياب خارج مدة العقد. راجع سجل الغياب أول',409)
+        absences=[dict(row) for row in c.execute("SELECT id,day,status FROM absences WHERE contract_id=? AND (day<? OR day>?) ORDER BY day,id",(old['id'],start,end))]
         for before,after in ((old['start_date'],start),(old['end_date'],end)):
             if before!=after:
                 first,last=sorted((before or ('0001-01-01' if after==start else '9999-12-31'),after))
                 payroll.assert_open(c,e['id'],first,last,core)
-        if conflicts and d.get('acknowledged_requests')!=conflicts:
-            c.rollback()
-            return respond({'confirmation_required':True,'requests':conflicts})
         c.execute('UPDATE contracts SET start_date=?,end_date=? WHERE id=?',(start,end,old['id']))
         c.execute('UPDATE employees SET contract_start=?,contract_end=? WHERE id=?',(start,end,e['id']))
         fresh=c.execute('SELECT * FROM employees WHERE id=?',(e['id'],)).fetchone()
         workforce.save_terms(c,e,fresh,core.TODAY().isoformat(),u['id'],reason,core)
         core.record(c,u,'contract_date_correction','employee',e['id'],{
             'contract_id':old['id'],'previous_start_date':old['start_date'],'previous_end_date':old['end_date'],
-            'start_date':start,'end_date':end,'reason':reason,'preserved_requests':conflicts})
+            'start_date':start,'end_date':end,'reason':reason,'preserved_requests':conflicts,'preserved_absences':absences})
         c.commit()
         return respond({'ok':True,'contract_id':old['id']})
     if path=='/api/contracts/renew' and method=='POST':

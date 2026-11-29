@@ -69,13 +69,10 @@ class HRTests(unittest.TestCase):
         path='contracts/correct-dates'
         self.assertEqual(self.employee(path,{**data,'reason':'تصحيح'})[0],403)
         self.assertEqual(self.admin(path,data)[0],400)
-        code,preview=self.admin(path,{**data,'reason':'تصحيح خطأ إدخال'})
-        self.assertEqual(code,200)
-        self.assertTrue(preview['confirmation_required'])
-        self.assertEqual([row['id'] for row in preview['requests']],[rid])
-        self.assertEqual(self.admin('contracts?employee_id=2')[1], [old])
-        self.assertEqual(self.admin(path,{**data,'reason':'تصحيح','acknowledged_requests':[]})[1],preview)
-        self.assertEqual(self.admin(path,{**data,'reason':'تصحيح خطأ إدخال','acknowledged_requests':preview['requests']}),(200,{'ok':True,'contract_id':old['id']}))
+        with server.conn() as c:
+            absence_id=c.execute("INSERT INTO absences(employee_id,contract_id,day,status) VALUES(2,?,'2026-04-02','approved')",(old['id'],)).lastrowid
+        result=self.admin(path,{**data,'reason':'تصحيح خطأ إدخال'})
+        self.assertEqual(result,(200,{'ok':True,'contract_id':old['id']}))
         self.assertEqual(self.admin(path,{**data,'reason':'بيانات قديمة'})[0],409)
         contracts=self.admin('contracts?employee_id=2')[1]
         self.assertEqual(contracts,[{**old,'end_date':'2026-03-31'}])
@@ -87,7 +84,9 @@ class HRTests(unittest.TestCase):
             self.assertEqual(audit['previous_end_date'],old['end_date'])
             self.assertEqual(audit['end_date'],'2026-03-31')
             self.assertEqual(audit['reason'],'تصحيح خطأ إدخال')
-            self.assertEqual(audit['preserved_requests'],preview['requests'])
+            self.assertEqual([row['id'] for row in audit['preserved_requests']],[rid])
+            self.assertEqual(audit['preserved_absences'],[{'id':absence_id,'day':'2026-04-02','status':'approved'}])
+            self.assertEqual(tuple(c.execute('SELECT contract_id,day,status FROM absences WHERE id=?',(absence_id,)).fetchone()),(old['id'],'2026-04-02','approved'))
 
     def test_contract_end_cap_and_month_end_anniversary(self):
         server.TODAY=lambda:dt.date(2028,10,27)
