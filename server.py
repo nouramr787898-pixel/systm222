@@ -602,7 +602,8 @@ class Handler(BaseHTTPRequestHandler):
   if method=='GET' and path=='/ux-controls.js':return self.write((BASE/'ux-controls.js').read_bytes(),ctype='text/javascript')
   if method=='GET' and path=='/intro.js':return self.write((BASE/'intro.js').read_bytes(),ctype='text/javascript')
   if method=='GET' and path=='/app.js':return self.write((BASE/'app.js').read_bytes(),ctype='text/javascript')
-  if method=='GET' and path in ('/ehkam-logo-transparent.png','/favicon.ico','/favicon.png','/apple-touch-icon.png','/ehkam-icon.png','/ehkam-intro-icon.png','/ehkam-logo-full.png'):
+  if method=='GET' and path=='/manifest.webmanifest':return self.write((BASE/'manifest.webmanifest').read_bytes(),ctype='application/manifest+json')
+  if method=='GET' and path in ('/ehkam-app-192.png','/ehkam-app-512.png','/ehkam-logo-transparent.png','/favicon.ico','/favicon.png','/apple-touch-icon.png','/ehkam-icon.png','/ehkam-intro-icon.png','/ehkam-logo-full.png'):
    return self.write((BASE/path.lstrip('/')).read_bytes(),ctype='image/x-icon' if path.endswith('.ico') else 'image/png')
   c=conn()
   try:

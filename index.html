@@ -1,4 +1,5 @@
 <!doctype html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>سيستم إحكام المسار</title>
+<link rel="manifest" href="/manifest.webmanifest">
 <meta name="application-name" content="سيستم إحكام المسار">
 <meta name="apple-mobile-web-app-title" content="إحكام المسار">
 <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=masar-1">
@@ -8,7 +9,7 @@
 <meta property="og:url" content="https://systemehkam.online/">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="سيستم إحكام المسار">
-<link rel="canonical" href="https://systemehkam.online/"><link rel="icon" type="image/png" href="./ehkam-icon.png?v=almasar-1"><meta name="theme-color" content="#00513a"><link rel="stylesheet" href="./style.css?v=install-guide-2"></head><body>
+<link rel="canonical" href="https://systemehkam.online/"><link rel="icon" type="image/png" href="./ehkam-icon.png?v=almasar-1"><meta name="theme-color" content="#00513a"><link rel="stylesheet" href="./style.css?v=install-guide-3"></head><body>
 <section id="ehkamIntro" class="ehkam-intro" tabindex="-1" aria-label="SYSTEM EHKAM ALMASAR">
  <div class="intro-lockup">
   <div class="intro-logo" aria-hidden="true">
@@ -33,8 +34,11 @@
 <div id="toast" aria-live="polite"></div>
 <div id="login" class="login-bg">
 <button type="button" id="loginLanguage" class="ghost login-action">العربية / English</button>
-<button type="button" id="installApp" class="ghost login-action" aria-haspopup="dialog" aria-controls="installGuide"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/></svg><span>حمّل التطبيق</span></button>
-<dialog id="installGuide" aria-labelledby="installGuideTitle">
+<div class="install-actions">
+<button type="button" id="installApp" class="ghost login-action" aria-haspopup="dialog" aria-controls="installGuide"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/></svg><span>حمّل التطبيق للآيفون</span></button>
+<button type="button" id="installAndroidApp" class="ghost login-action" aria-haspopup="dialog" aria-controls="installAndroidGuide"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/></svg><span>حمّل التطبيق للأندرويد</span></button>
+</div>
+<dialog id="installGuide" class="install-guide" aria-labelledby="installGuideTitle">
  <h2 id="installGuideTitle">ثبّت سيستم إحكام المسار على الآيفون</h2>
  <ol>
   <li>افتح هالصفحة من سفاري أول.</li>
@@ -42,6 +46,17 @@
   <li>اختر إضافة إلى الشاشة الرئيسية.</li>
   <li>اضغط إضافة، وبتلقى أيقونة إحكام المسار على شاشتك الرئيسية.</li>
  </ol>
+ <form method="dialog"><button class="primary" autofocus>يعطيك العافية</button></form>
+</dialog>
+<dialog id="installAndroidGuide" class="install-guide" aria-labelledby="installAndroidGuideTitle">
+ <h2 id="installAndroidGuideTitle">ثبّت سيستم إحكام المسار على الأندرويد</h2>
+ <ol>
+  <li>افتح هالصفحة من جوجل كروم أول.</li>
+  <li>اضغط على الثلاث نقاط ⋮ فوق في المتصفح.</li>
+  <li>اختر «التثبيت» أو «إنشاء اختصار»، حسب اللي يطلع لك.</li>
+  <li>اضغط «تثبيت» أو «إضافة»، وبتلقى أيقونة إحكام المسار على شاشتك الرئيسية.</li>
+ </ol>
+ <p>إذا تبي يفتح بدون شريط العنوان، اختر «التثبيت» إذا طلع لك. «إنشاء اختصار» يفتحه من كروم.</p>
  <form method="dialog"><button class="primary" autofocus>يعطيك العافية</button></form>
 </dialog>
 <form id="loginForm" class="login-card">
@@ -54,9 +69,16 @@
 <label>اسم المستخدم<input name="username" required autocomplete="username" placeholder="اسم المستخدم"></label>
 <label>كلمة المرور<input name="password" type="password" required autocomplete="current-password" placeholder="كلمة المرور"></label>
 <button class="primary" type="submit">تسجيل الدخول</button>
-<button type="button" id="forgotPassword" class="ghost" hidden style="margin:8px auto">هل نسيت كلمة المرور؟</button>
+<button type="button" id="forgotPassword" class="ghost" hidden style="margin:8px auto">نسيت كلمة المرور؟</button>
 
 </form></div>
 <div id="shell" class="hidden"><button id="navBackdrop" class="nav-backdrop" aria-label="إغلاق القائمة" hidden></button><aside class="sidebar" id="appSidebar"><div class="brand"><img class="brand-logo-img" src="./ehkam-logo-full.png?v=almasar-1" alt="إحكام المسار"><div><strong>إحكام المسار</strong><small>EHKAM ALMASAR</small></div></div><div id="roleTag" class="role-tag"></div><nav id="nav"></nav><div class="aside-footer"><button id="switchLang" class="ghost">English / العربية</button></div></aside><div class="workspace"><header class="topbar"><button id="mobileMenu" class="ghost" aria-controls="appSidebar" aria-expanded="false" aria-label="فتح القائمة">☰</button><div><h2 id="pageTitle">لوحة التحكم</h2><p id="subtitle">إدارة الموارد البشرية من مكان واحد</p></div><div class="user-pill"><span class="avatar">●</span><strong id="username"></strong></div><button id="logout" class="ghost">تسجيل الخروج ↗</button></header><main id="main"></main><footer>سيستم إحكام المسار — لكفاءات مستدامة وامتثال محكم</footer></div></div>
+<dialog id="logoutConfirm" aria-labelledby="logoutConfirmTitle">
+ <h2 id="logoutConfirmTitle">تبغى تسجّل خروج؟</h2>
+ <form method="dialog" class="actions">
+  <button class="secondary" value="cancel" autofocus>إلغاء</button>
+  <button class="primary" value="sign-out">تسجيل خروج</button>
+ </form>
+</dialog>
 <dialog id="modal"><div class="modalhead"><h3 id="modalTitle"></h3><button id="closeModal" class="ghost">✕</button></div><div id="modalBody"></div></dialog>
-<script src="./intro.js?v=almasar-1"></script><script src="./app.js?v=masar-name-1"></script><script src="./hr-ui.js?v=masar-name-1"></script><script src="./professional-ui.js"></script><script src="./workflow-ui.js"></script><script src="./assistant-ui.js?v=masar-name-1"></script><script src="./i18n.js?v=install-guide-2"></script><script src="./ux-controls.js?v=install-guide-2"></script><link rel="stylesheet" href="./leaflet.css"><script src="./leaflet.js"></script><script src="./requested-ui.js?v=branches-1"></script><script src="./company-first.js?v=company-first-1"></script></body></html>
+<script src="./intro.js?v=almasar-1"></script><script src="./app.js?v=saudi-logout-1"></script><script src="./hr-ui.js?v=masar-name-1"></script><script src="./professional-ui.js"></script><script src="./workflow-ui.js"></script><script src="./assistant-ui.js?v=saudi-copy-1"></script><script src="./i18n.js?v=install-guide-3"></script><script src="./ux-controls.js?v=install-guide-3"></script><link rel="stylesheet" href="./leaflet.css"><script src="./leaflet.js"></script><script src="./requested-ui.js?v=branches-1"></script><script src="./company-first.js?v=company-first-1"></script></body></html>

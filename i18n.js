@@ -36,7 +36,17 @@ Object.assign(uiEnglish, {
   "استحقاق العقد الشهري": "Monthly contract accrual",
   "أهلًا بك في بوابة إحكام": "Welcome to EHKAM Portal",
   "إحكام المسار": "EHKAM ALMASAR",
-  "حمّل التطبيق": "Install the app",
+  "حمّل التطبيق للآيفون": "Install for iPhone",
+  "حمّل التطبيق للأندرويد": "Install for Android",
+  "ثبّت سيستم إحكام المسار على الأندرويد": "Install EHKAM ALMASAR on Android",
+  "افتح هالصفحة من جوجل كروم أول.": "Open this page in Google Chrome first.",
+  "اضغط على الثلاث نقاط ⋮ فوق في المتصفح.": "Tap the three dots ⋮ at the top of the browser.",
+  "اختر «التثبيت» أو «إنشاء اختصار»، حسب اللي يطلع لك.": "Choose Install or Create shortcut, depending on what you see.",
+  "اضغط «تثبيت» أو «إضافة»، وبتلقى أيقونة إحكام المسار على شاشتك الرئيسية.": "Tap Install or Add. The EHKAM ALMASAR icon will appear on your Home Screen.",
+  "إذا تبي يفتح بدون شريط العنوان، اختر «التثبيت» إذا طلع لك. «إنشاء اختصار» يفتحه من كروم.": "For an app window without an address bar, choose Install if available. Create shortcut opens the site in Chrome.",
+  "تبغى تسجّل خروج؟": "Do you want to sign out?",
+  "نسيت كلمة المرور؟": "Forgot your password?",
+  "تسجيل خروج": "Sign out",
   "ثبّت سيستم إحكام المسار على الآيفون": "Install EHKAM ALMASAR on iPhone",
   "افتح هالصفحة من سفاري أول.": "Open this page in Safari first.",
   "اضغط زر المشاركة تحت في المتصفح.": "Tap Share at the bottom of the browser.",
@@ -594,7 +604,7 @@ function translateRoot(root,protectedValues){
   for(const attr of ['placeholder','aria-label','title','alt'])if(element.hasAttribute(attr))localizeValue(element,attr,element.getAttribute(attr),value=>element.setAttribute(attr,value),[]);
  }
 }
-translatePage=function(){const values=businessTextValues();for(const id of ['shell','modal','login','toast'])translateRoot(document.getElementById(id),values)};
+translatePage=function(){const values=businessTextValues();for(const id of ['shell','modal','login','toast','logoutConfirm'])translateRoot(document.getElementById(id),values)};
 async function chooseLanguage(){
  lang=lang==='ar'?'en':'ar';try{localStorage.setItem('ehkam_language',lang)}catch{}
  document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';
@@ -602,7 +612,7 @@ async function chooseLanguage(){
 }
 $('#switchLang').onclick=chooseLanguage;
 $('#loginLanguage').onclick=chooseLanguage;
-$('#installApp').onclick=()=>$('#installGuide').showModal();
+for(const button of document.querySelectorAll('.install-actions button'))button.onclick=()=>document.getElementById(button.getAttribute('aria-controls')).showModal();
 try{lang=localStorage.getItem('ehkam_language')==='en'?'en':'ar'}catch{}
 document.documentElement.lang=lang;document.documentElement.dir=lang==='en'?'ltr':'rtl';
 const languageObserver=new MutationObserver(()=>translatePage());

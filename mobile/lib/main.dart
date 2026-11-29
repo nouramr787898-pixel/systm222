@@ -987,7 +987,25 @@ class _WorkspaceState extends State<Workspace> {
       () => openWebsite(api),
       secondary: true,
     ),
-    action('تسجيل الخروج من هذا الجهاز', busy ? null : widget.logout),
+    action('تسجيل الخروج من هذا الجهاز', busy ? null : () async {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('تبغى تسجّل خروج؟'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('تسجيل خروج'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed == true && mounted) await widget.logout();
+    }),
     Text('إصدار تجريبي 0.1.1 · ${api.origin.host}'),
   ];
   @override
@@ -1144,7 +1162,7 @@ class _RequestDetailState extends State<RequestDetail> {
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('تأكيد القرار'),
-        content: Text('هل تريد ${statusNames[status] ?? status} هذا الطلب؟'),
+        content: Text('تبغى تأكّد هالإجراء على الطلب: ${statusNames[status] ?? status}؟'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c, false),

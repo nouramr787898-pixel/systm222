@@ -214,19 +214,29 @@
 .sidebar .brand:has(.brand-logo-img){flex-direction:column;align-items:flex-start}
 .brand-logo-img{display:block;width:100%;height:auto;border-radius:8px;padding:6px;background:#fefefe}
 
-.login-action{position:absolute;top:16px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding-inline:14px;color:#fff;background:#143f35;border:1px solid #9cc1b3;white-space:nowrap}
+.login-action{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding-inline:14px;color:#fff;background:#143f35;border:1px solid #9cc1b3;white-space:nowrap}
 .login-action svg{flex:none}
-#loginLanguage{left:20px}
-#installApp{right:20px}
+#loginLanguage{position:absolute;top:16px;left:20px}
+.install-actions{position:absolute;top:16px;right:20px;display:flex;gap:8px}
+@media(max-width:640px){
+ .login-bg{padding-top:132px}
+ .install-actions{top:68px;left:12px;right:12px;justify-content:flex-start}
+ .install-actions .login-action{gap:4px;padding-inline:7px;font-size:clamp(12px,3.5vw,14px)}
+ .install-actions svg{width:15px;height:15px}
+}
 .login-action:hover,.login-action:focus-visible{background:#205444}
-#installGuide{width:min(440px,calc(100vw - 32px));color:var(--text);padding:clamp(18px,5vw,28px)}
-#installGuide h2{margin:0;font-size:1.3rem}
-#installGuide ol{display:grid;gap:10px;padding-inline-start:1.5rem;margin:16px 0 22px}
-#installGuide li{padding-inline-start:4px;line-height:1.65}
-#installGuide li::marker{color:var(--green);font-weight:700}
-#installGuide button{width:100%}
+.install-guide{width:min(440px,calc(100vw - 32px));color:var(--text);padding:clamp(18px,5vw,28px)}
+.install-guide h2{margin:0;font-size:1.3rem}
+.install-guide ol{display:grid;gap:10px;padding-inline-start:1.5rem;margin:16px 0 22px}
+.install-guide li{padding-inline-start:4px;line-height:1.65}
+.install-guide li::marker{color:var(--green);font-weight:700}
+.install-guide button{width:100%}
 .password-eye{display:grid;place-items:center}
 @media(max-width:600px) and (orientation:portrait){
  .intro-lockup{--logo-width:clamp(140px,46vw,240px);--logo-gap:clamp(12px,4vw,24px);width:94vw}
  .intro-name{font-size:clamp(26px,7.2vw,42px)}
 }
+
+#logoutConfirm{width:min(360px,calc(100vw - 32px));color:var(--text)}
+#logoutConfirm h2{margin:0 0 16px;font-size:1.25rem}
+#logoutConfirm .actions{justify-content:flex-end}

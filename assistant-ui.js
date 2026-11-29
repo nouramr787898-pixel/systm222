@@ -5,13 +5,13 @@ menu=function(){menuBeforeAssistant();const b=document.createElement('button');b
 const renderBeforeAssistant=render;
 render=async function(){if(!me||view!=='assistant')return renderBeforeAssistant();menu();$('#pageTitle').textContent=names.assistant[lang==='ar'?0:1];$('#main').innerHTML='<p role="status">جارٍ التحميل...</p>';try{await assistantPage()}catch(e){$('#main').innerHTML=`<p role="alert">${esc(e.message)}</p>`}};
 function assistantSuggestions(){
- const common=[['الإجازات','كيف بيتحسب رصيد الإجازات في النظام؟','◷'],['الحضور والانصراف','كيف أسجل حضور وانصراف من حساب الموظف؟','⌖'],['أمان الحساب','كيف أفعّل المصادقة الثنائية لحسابي؟','◇']];
+ const common=[['الإجازات','كيف ينحسب رصيد الإجازات في النظام؟','◷'],['الحضور والانصراف','كيف أسجل حضور وانصراف من حساب الموظف؟','⌖'],['أمان الحساب','كيف أغيّر كلمة المرور وأراجع الجلسات؟','◇']];
  if(me.role==='employee')return [['طلب جديد','كيف أقدم طلب إجازة وأتابع حالته؟','＋'],common[0],common[1],['متابعة طلباتي','لخّص إحصاءات طلباتي حسب النوع والحالة.','▤']];
  if(me.role==='manager')return [['مراجعة الطلبات','كيف أراجع طلبات الموظفين حسب مسار الموافقة؟','✓'],['طلبات فريقي','لخّص إحصاءات الطلبات المتاحة لحسابي حسب النوع والحالة.','▤'],common[1],common[2]];
  if(me.profile==='payroll')return [['مسير الرواتب','وش خطوات إعداد مسير الرواتب ومراجعته واعتماده؟','▤'],['السلف','وش الفرق بين اعتماد السلفة وتسجيل صرفها؟','↗'],['إحصاءات الطلبات','لخّص إحصاءات الطلبات المتاحة لحسابي حسب النوع والحالة.','◷'],common[2]];
- if(me.profile==='auditor')return [['مراجعة المسير','وش مراحل مراجعة مسير الرواتب من غير تعديل البيانات؟','▤'],['إحصاءات الطلبات','لخّص إحصاءات الطلبات المتاحة لحسابي حسب النوع والحالة.','◷'],['صلاحيات الحساب','وش الفرق بين صلاحيات النظام وصلاحيات GitHub وRailway؟','◇'],common[2]];
- if(me.profile==='hr')return [['مراجعة الطلبات','كيف أراجع طلبات الموظفين حسب مسار الموافقة؟','✓'],common[0],['موظفو الشركة','اعرض ليا الموظفين','↗'],['التوظيف والتدريب','وش خطوات استخدام التوظيف والتقييم والتدريب؟','◇']];
- return [['إحصاءات الطلبات','لخّص إحصاءات الطلبات المتاحة لحسابي حسب النوع والحالة.','▤'],['موظفو الشركة','اعرض ليا الموظفين','↗'],['ملخص الحضور','مين حضر اليوم؟','◷'],['متابعة اليوم','قولي اي الي متعملش اليوم','✓']];
+ if(me.profile==='auditor')return [['مراجعة المسير','وش مراحل مراجعة مسير الرواتب بدون تعديل البيانات؟','▤'],['إحصاءات الطلبات','لخّص إحصاءات الطلبات المتاحة لحسابي حسب النوع والحالة.','◷'],['صلاحيات الحساب','وش الفرق بين صلاحيات النظام وصلاحيات GitHub وRailway؟','◇'],common[2]];
+ if(me.profile==='hr')return [['مراجعة الطلبات','كيف أراجع طلبات الموظفين حسب مسار الموافقة؟','✓'],common[0],['موظفو الشركة','اعرض لي الموظفين','↗'],['التوظيف والتدريب','وش خطوات استخدام التوظيف والتقييم والتدريب؟','◇']];
+ return [['إحصاءات الطلبات','لخّص إحصاءات الطلبات المتاحة لحسابي حسب النوع والحالة.','▤'],['موظفو الشركة','اعرض لي الموظفين','↗'],['ملخص الحضور','مين حضر اليوم؟','◷'],['متابعة اليوم','وش باقي من مهام اليوم؟','✓']];
 }
 function assistantIcon(symbol){
  const paths={'▤':'M4 4h16v16H4z M7 8h10 M7 12h10 M7 16h6','↗':'M5 19 19 5 M8 5h11v11','↖':'M19 19 5 5 M5 16V5h11','◷':'M12 8v5l4 2 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0','✓':'m5 12 4 4L19 6','⌖':'M12 2v4 M12 18v4 M2 12h4 M18 12h4 M19 12a7 7 0 1 1-14 0 7 7 0 0 1 14 0','◇':'M12 3 20 7v5c0 5-8 9-8 9s-8-4-8-9V7z','＋':'M12 5v14 M5 12h14'};
@@ -19,8 +19,8 @@ function assistantIcon(symbol){
 }
 async function assistantRequest(question,history,company_id){
  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),35000);
- try{const response=await fetch('/api/assistant',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question,history,company_id}),signal:controller.signal});let data;try{data=await response.json()}catch{throw Error('تعذر قراءة رد المساعد؛ حاول مرة تانية')};if(!response.ok)throw Error(data?.error||'تعذر الاتصال بالمساعد');if(typeof data?.answer!=='string'||!data.answer.trim())throw Error('وصل رد غير مكتمل من المساعد؛ أعد المحاولة');return data;}
- catch(error){if(error.name==='AbortError')throw Error('انتهت مهلة انتظار الرد؛ الطلب السابق قد يظل قيد المعالجة للحظات. حاول بعد قليل.');if(error instanceof TypeError)throw Error('تعذر الاتصال بالشبكة؛ تحقق من الإنترنت وحاول مرة تانية');throw error;}
+ try{const response=await fetch('/api/assistant',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question,history,company_id}),signal:controller.signal});let data;try{data=await response.json()}catch{throw Error('ما قدرنا نقرأ رد المساعد. جرّب مرة ثانية.')};if(!response.ok)throw Error(data?.error||'تعذر الاتصال بالمساعد');if(typeof data?.answer!=='string'||!data.answer.trim())throw Error('وصل رد ناقص من المساعد. جرّب مرة ثانية.');return data;}
+ catch(error){if(error.name==='AbortError')throw Error('انتهت مهلة انتظار الرد؛ الطلب السابق قد يظل قيد المعالجة للحظات. حاول بعد قليل.');if(error instanceof TypeError)throw Error('ما قدرنا نتصل بالشبكة. تأكد من اتصالك بالإنترنت وجرّب مرة ثانية.');throw error;}
  finally{clearTimeout(timer);}
 }
 async function assistantPage(){
@@ -42,7 +42,7 @@ async function assistantPage(){
  reset.onclick=()=>{if(busy)return;messages.replaceChildren();history=[];welcome.hidden=false;input.value='';resize();input.focus();};
  input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!busy)form.requestSubmit();}});
  form.onsubmit=async e=>{
-  e.preventDefault();if(busy)return;if(!company.value){notify('اختر الشركة أولًا',true);company.focus();return;}if(!localReady){addMessage('error','الخادم لم يُحدّث للنسخة المحلية بعد. لم يتم إرسال السؤال لأي مزوّد خارجي.');return;}const question=input.value.trim();if(question.length<2){input.setCustomValidity('اكتب سؤالًا من حرفين على الأقل');input.reportValidity();return;}input.setCustomValidity('');busy=true;send.disabled=true;reset.disabled=true;company.disabled=true;send.querySelector('span').textContent='جاري الرد';messages.setAttribute('aria-busy','true');welcome.hidden=true;addMessage('user',question);const pending=addMessage('assistant','جارٍ قراءة سجلات النظام…');pending.parentElement.classList.add('is-thinking');
+  e.preventDefault();if(busy)return;if(!company.value){notify('اختر الشركة أولًا',true);company.focus();return;}if(!localReady){addMessage('error','الخادم لم يُحدّث للنسخة المحلية بعد. لم يتم إرسال السؤال لأي مزوّد خارجي.');return;}const question=input.value.trim();if(question.length<2){input.setCustomValidity('اكتب سؤالًا من حرفين على الأقل');input.reportValidity();return;}input.setCustomValidity('');busy=true;send.disabled=true;reset.disabled=true;company.disabled=true;send.querySelector('span').textContent='لحظة ونرد عليك';messages.setAttribute('aria-busy','true');welcome.hidden=true;addMessage('user',question);const pending=addMessage('assistant','لحظة، نراجع سجلات النظام…');pending.parentElement.classList.add('is-thinking');
   try{const result=await assistantRequest(question,history,company.value);if(!root.isConnected)return;pending.parentElement.remove();const body=addMessage('assistant',result.answer);
    for(const person of result.choices||[]){const choose=document.createElement('button');choose.type='button';choose.className='secondary';choose.textContent=person.name+' ('+person.employee_no+')';choose.onclick=()=>{input.value=person.employee_no;resize();form.requestSubmit()};body.append(choose);}
    history.push({role:'user',content:question},{role:'assistant',content:result.answer.slice(0,4000)});while(history.length>6||history.reduce((n,m)=>n+m.content.length,0)>12000)history.splice(0,2);
