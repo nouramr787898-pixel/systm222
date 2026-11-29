@@ -65,23 +65,29 @@ class HRTests(unittest.TestCase):
         old=self.admin('contracts?employee_id=2')[1][-1]
         data={'employee_id':2,'contract_id':old['id'],
               'previous_start_date':old['start_date'],'previous_end_date':old['end_date'],
-              'start_date':old['start_date'],'end_date':'2027-02-01'}
+              'start_date':old['start_date'],'end_date':'2026-03-31'}
         path='contracts/correct-dates'
         self.assertEqual(self.employee(path,{**data,'reason':'تصحيح'})[0],403)
         self.assertEqual(self.admin(path,data)[0],400)
-        self.assertEqual(self.admin(path,{**data,'end_date':'2026-03-31','reason':'تصحيح'})[0],409)
-        self.assertEqual(self.admin(path,{**data,'reason':'تصحيح خطأ إدخال'}),(200,{'ok':True,'contract_id':old['id']}))
+        code,preview=self.admin(path,{**data,'reason':'تصحيح خطأ إدخال'})
+        self.assertEqual(code,200)
+        self.assertTrue(preview['confirmation_required'])
+        self.assertEqual([row['id'] for row in preview['requests']],[rid])
+        self.assertEqual(self.admin('contracts?employee_id=2')[1], [old])
+        self.assertEqual(self.admin(path,{**data,'reason':'تصحيح','acknowledged_requests':[]})[1],preview)
+        self.assertEqual(self.admin(path,{**data,'reason':'تصحيح خطأ إدخال','acknowledged_requests':preview['requests']}),(200,{'ok':True,'contract_id':old['id']}))
         self.assertEqual(self.admin(path,{**data,'reason':'بيانات قديمة'})[0],409)
         contracts=self.admin('contracts?employee_id=2')[1]
-        self.assertEqual(contracts,[{**old,'end_date':'2027-02-01'}])
+        self.assertEqual(contracts,[{**old,'end_date':'2026-03-31'}])
         with server.conn() as c:
             request=c.execute('SELECT status,contract_id FROM requests WHERE id=?',(rid,)).fetchone()
             self.assertEqual(tuple(request),('new',old['id']))
-            self.assertEqual(c.execute('SELECT contract_end FROM employees WHERE id=2').fetchone()[0],'2027-02-01')
+            self.assertEqual(c.execute('SELECT contract_end FROM employees WHERE id=2').fetchone()[0],'2026-03-31')
             audit=json.loads(c.execute("SELECT info FROM audit WHERE action='contract_date_correction'").fetchone()[0])['details']
             self.assertEqual(audit['previous_end_date'],old['end_date'])
-            self.assertEqual(audit['end_date'],'2027-02-01')
+            self.assertEqual(audit['end_date'],'2026-03-31')
             self.assertEqual(audit['reason'],'تصحيح خطأ إدخال')
+            self.assertEqual(audit['preserved_requests'],preview['requests'])
 
     def test_contract_end_cap_and_month_end_anniversary(self):
         server.TODAY=lambda:dt.date(2028,10,27)

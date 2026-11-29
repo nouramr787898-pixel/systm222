@@ -95,16 +95,35 @@ window.employeeDetail=async function(id){
    const contracts=await api('/contracts?employee_id='+id);
    const contract=contracts.find(row=>!row.closed_at);
    if(!contract)return notify('ما فيه عقد حالي للتصحيح',true);
+   let reviewed;
    openModal('تصحيح تاريخ العقد',formwrap([
     field('start_date','بداية العقد','date',contract.start_date,'required',false),
     field('end_date','نهاية العقد','date',contract.end_date,'required',false),
     '<label class="full">سبب التصحيح<textarea name="reason" maxlength="1000" required></textarea></label>',
+    '<fieldset id="contractRequestReview" class="full" hidden><legend>طلبات خارج المدة المصححة</legend><ul></ul><label><input type="checkbox" name="acknowledged"> راجعت الطلبات وأؤكد إبقاءها مرتبطة بالعقد</label></fieldset>',
    ]),async values=>{
-    await api('/contracts/correct-dates',{
-     ...values,employee_id:id,contract_id:contract.id,
+    const {acknowledged,...correction}=values;
+    const response=await api('/contracts/correct-dates',{
+     ...correction,employee_id:id,contract_id:contract.id,
+     acknowledged_requests:acknowledged&&reviewed?.start===values.start_date&&reviewed?.end===values.end_date?reviewed.requests:undefined,
      previous_start_date:contract.start_date,previous_end_date:contract.end_date,
     });
+    if(response.confirmation_required){
+     reviewed={start:values.start_date,end:values.end_date,requests:response.requests};
+     const review=$('#contractRequestReview'),checkbox=review.querySelector('input');
+     review.querySelector('ul').innerHTML=reviewed.requests.map(r=>{
+      const dates=[r.start_date,r.end_date,r.last_work_day].filter(Boolean).map(dateDisplay).join(' · ');
+      return `<li>EH-${String(r.id).padStart(6,'0')} · ${esc(types[r.type]||r.type)} · ${esc(statuses[r.status]||r.status)} · ${esc(dates)}</li>`;
+     }).join('');
+     review.hidden=false;checkbox.checked=false;checkbox.required=true;checkbox.focus();
+     return false;
+    }
     notify('تم تصحيح تاريخ العقد');
+   });
+   const review=$('#contractRequestReview');
+   for(const input of $('#modal form').querySelectorAll('[data-date]'))input.addEventListener('input',()=>{
+    reviewed=undefined;review.hidden=true;
+    const checkbox=review.querySelector('input');checkbox.required=false;checkbox.checked=false;
    });
   }catch(error){notify(error.message,true)}
  }));
