@@ -9,18 +9,23 @@
  if (!installed || !window.isSecureContext || !('Notification' in window) ||
      !('PushManager' in window) || !('serviceWorker' in navigator)) return;
 
- const isIOS = navigator.standalone === true || /iPhone|iPad|iPod/.test(navigator.userAgent) ||
-  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
- document.getElementById(isIOS ? 'pushIOSSteps' : 'pushAndroidSteps').hidden = false;
+ const preference = 'ehkam_push_opt_in';
  let wantsPush = false;
  let setup;
  let subscribed;
 
- function remember(id) {
-  try { localStorage.setItem('ehkam_push_opt_in', String(id)); } catch {}
+ function remember(value) {
+  try { localStorage.setItem(preference, String(value)); } catch {}
  }
- function remembered(id) {
-  try { return localStorage.getItem('ehkam_push_opt_in') === String(id); } catch { return false; }
+ function optedIn() {
+  if (wantsPush) return true;
+  try {
+   const value = localStorage.getItem(preference);
+   return value === 'pending' || value === String(me.id);
+  } catch { return false; }
+ }
+ function updateBanner() {
+  banner.hidden = Notification.permission !== 'default';
  }
  function showStatus(message) {
   status.textContent = message;
@@ -41,10 +46,11 @@
     await current.unsubscribe();
     current = null;
    }
-   subscribed = current || await worker.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
-   await api('/web-push/subscribe', subscribed.toJSON());
+   const subscription = current || await worker.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+   await api('/web-push/subscribe', subscription.toJSON());
+   subscribed = subscription;
    remember(me.id);
-   banner.hidden = true;
+   updateBanner();
    enable.hidden = true;
    test.hidden = false;
    showStatus('إشعارات الجوال مفعّلة على هالجهاز.');
@@ -52,22 +58,22 @@
   try { await setup; } finally { setup = null; }
  }
  async function restore() {
-  if (!me || me.must_change_password || Notification.permission !== 'granted' || !(wantsPush || remembered(me.id))) return;
+  updateBanner();
+  if (!me || me.must_change_password || Notification.permission !== 'granted' || !optedIn()) return;
   try { await subscribe(); }
-  catch { banner.hidden = false; }
+  catch { showStatus('ما قدرنا نفعّل الإشعارات الحين. جرّب مرة ثانية.'); }
  }
- banner.hidden = false;
- function openGuide() {
+ function openSettings() {
   const denied = Notification.permission === 'denied';
-  showStatus(denied ? 'الإذن مقفّل. اتبع الخطوات من إعدادات جهازك، وبعدها ارجع وجرب مرة ثانية.' :
+  showStatus(denied ? 'الإشعارات مقفّلة من إعدادات جهازك.' :
    subscribed ? 'إشعارات الجوال مفعّلة على هالجهاز.' : '');
   enable.hidden = denied || Boolean(subscribed);
   test.hidden = denied || !subscribed;
   guide.showModal();
  }
- launch.onclick = openGuide;
  window.addEventListener('focus', () => {
-  if (guide.open && !subscribed) enable.hidden = Notification.permission === 'denied';
+  updateBanner();
+  if (guide.open) enable.hidden = Notification.permission === 'denied' || Boolean(subscribed);
  });
  const showNotifications = notificationsPage;
  notificationsPage = async function () {
@@ -77,30 +83,32 @@
   button.type = 'button';
   button.className = 'secondary';
   button.textContent = 'إشعارات الجوال';
-  button.onclick = openGuide;
+  button.onclick = openSettings;
   document.getElementById('main').prepend(button);
  };
- enable.onclick = async () => {
-  enable.disabled = true;
+ async function allowNotifications() {
+  launch.disabled = enable.disabled = true;
   try {
    const permission = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
+   updateBanner();
    if (permission !== 'granted') {
     enable.hidden = permission === 'denied';
-    showStatus('الإذن ما تفعّل. تقدر تفعّله من إعدادات جهازك بالخطوات اللي فوق.');
+    if (guide.open && permission === 'denied') showStatus('الإشعارات مقفّلة من إعدادات جهازك.');
     return;
    }
    wantsPush = true;
-   if (typeof me === 'undefined' || !me || me.must_change_password) {
-    showStatus('سجّل دخولك عشان نربط إشعارات هالجهاز بحسابك.');
-    return;
-   }
+   remember('pending');
+   if (!me || me.must_change_password) return;
    await subscribe();
   } catch {
-   showStatus('ما قدرنا نفعّل الإشعارات الحين. جرّب مرة ثانية.');
+   const message = 'ما قدرنا نفعّل الإشعارات الحين. جرّب مرة ثانية.';
+   if (guide.open) showStatus(message);
+   else notify(message, true);
   } finally {
-   enable.disabled = false;
+   launch.disabled = enable.disabled = false;
   }
- };
+ }
+ launch.onclick = enable.onclick = allowNotifications;
  test.onclick = async () => {
   test.disabled = true;
   try {
