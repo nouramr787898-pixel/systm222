@@ -42,7 +42,7 @@ Object.assign(uiEnglish, {
   "اضغط زر المشاركة تحت في المتصفح.": "Tap Share at the bottom of the browser.",
   "اختر إضافة إلى الشاشة الرئيسية.": "Choose Add to Home Screen.",
   "اضغط إضافة، وبتلقى أيقونة إحكام المسار على شاشتك الرئيسية.": "Tap Add. The EHKAM ALMASAR icon will appear on your Home Screen.",
-  "تمام": "Done",
+  "يعطيك العافية": "Done",
   "إظهار كلمة المرور": "Show password",
   "إخفاء كلمة المرور": "Hide password",
   "سيستم إحكام المسار": "System EHKAM ALMASAR",

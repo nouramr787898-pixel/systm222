@@ -214,10 +214,11 @@
 .sidebar .brand:has(.brand-logo-img){flex-direction:column;align-items:flex-start}
 .brand-logo-img{display:block;width:100%;height:auto;border-radius:8px;padding:6px;background:#fefefe}
 
-#loginLanguage,#installApp{position:absolute;top:16px;color:#fff;background:#0d3029;border-color:#9cc1b3;white-space:nowrap}
+.login-action{position:absolute;top:16px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding-inline:14px;color:#fff;background:#143f35;border:1px solid #9cc1b3;white-space:nowrap}
+.login-action svg{flex:none}
 #loginLanguage{left:20px}
 #installApp{right:20px}
-#loginLanguage:hover,#loginLanguage:focus-visible,#installApp:hover,#installApp:focus-visible{background:#205444}
+.login-action:hover,.login-action:focus-visible{background:#205444}
 #installGuide{width:min(440px,calc(100vw - 32px));color:var(--text);padding:clamp(18px,5vw,28px)}
 #installGuide h2{margin:0;font-size:1.3rem}
 #installGuide ol{display:grid;gap:10px;padding-inline-start:1.5rem;margin:16px 0 22px}
