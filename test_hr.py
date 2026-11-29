@@ -112,6 +112,26 @@ class HRTests(unittest.TestCase):
         salaries=self.admin('reports?type=salaries&employee_id=2')[1]
         self.assertEqual(salaries[0]['approved_absence_deductions'],0)
 
+    def test_medical_leave_protects_pay_and_does_not_use_annual_balance(self):
+        before=self.employee('leave/2')[1]['available']
+        day='2026-10-26'
+        data={'employee_id':2,'day':day,'status':'approved','note':'غياب بعد المراجعة'}
+        self.assertEqual(self.admin('absences/decision',data)[0],200)
+        with server.conn() as c:
+            employee=c.execute('SELECT * FROM employees WHERE id=2').fetchone()
+            deducted=server.payroll.calculate(c,employee,'2026-10',server)
+            self.assertGreater(deducted['absence_cents'],0)
+        rid=self.create('sick_leave',start_date=day,end_date=day,attachments=[self.file()])
+        self.assertEqual(self.admin(f'requests/{rid}',{'status':'approved'})[0],200)
+        with server.conn() as c:
+            self.assertEqual(c.execute('SELECT status FROM absences WHERE employee_id=2 AND day=?',(day,)).fetchone()[0],'covered_leave')
+            paid=server.payroll.calculate(c,employee,'2026-10',server)
+            self.assertEqual(paid['absence_cents'],0)
+            self.assertEqual(paid['net_cents'],deducted['net_cents']+deducted['absence_cents'])
+            # The temporary debit marker on previously approved requests has no effect.
+            c.execute("UPDATE requests SET details=json_set(details,'$.annual_leave_debit_days',1) WHERE id=?",(rid,))
+        self.assertEqual(self.employee('leave/2')[1]['available'],before)
+
     def test_partial_leave_absence_and_later_cancellation_reconcile(self):
         rid=self.create('annual_leave',start_date='26/10/2026',end_date='26/10/2026',last_day_fraction=.25)
         self.assertEqual(self.manager(f'requests/{rid}',{'status':'approved'})[0],200)

@@ -77,10 +77,7 @@ def legacy_leave(c,e,core,asof=None):
     accrued=0.0
     contract=c.execute('SELECT id FROM contracts WHERE employee_id=? AND closed_at IS NULL',(e['id'],)).fetchone()
     cid=contract[0] if contract else None
-    used=c.execute("""SELECT COALESCE(SUM(CASE WHEN type='annual_leave' THEN days
-        ELSE json_extract(details,'$.annual_leave_debit_days') END),0)
-        FROM requests WHERE employee_id=? AND contract_id IS ? AND type IN ('annual_leave','sick_leave')
-        AND status='approved'""",(e['id'],cid)).fetchone()[0]
+    used=c.execute("SELECT COALESCE(SUM(days),0) FROM requests WHERE employee_id=? AND contract_id IS ? AND type='annual_leave' AND status='approved'",(e['id'],cid)).fetchone()[0]
     absent=c.execute("SELECT COALESCE(SUM(leave_days),0) FROM absences WHERE contract_id IS ? AND employee_id=? AND status='approved'",(cid,e['id'])).fetchone()[0]
     settled=c.execute('SELECT COALESCE(SUM(days),0) FROM settlements WHERE contract_id IS ? AND employee_id=?',(cid,e['id'])).fetchone()[0]
     carried=float(e['carryover'])

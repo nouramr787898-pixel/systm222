@@ -168,7 +168,6 @@ Object.assign(uiEnglish, {
   "يكتسب الرصيد عن الأشهر المكتملة حتى نهاية العقد، ويُرحّل المتبقي عند تسجيل تجديد العقد": "Leave accrues for completed months until contract end; the remainder is carried forward when the contract is renewed",
   "تُحتسب الراحة الأسبوعية داخل الإجازة السنوية المتصلة، وتُستبعد العطلات الرسمية": "Weekly rest days within continuous annual leave are counted. Official holidays are excluded.",
   "أيام الإجازة المرضية": "Sick leave days",
-  "الرصيد السنوي غير كافٍ لخصم أيام الإجازة المرضية": "The annual leave balance is too low to deduct the sick leave days.",
   "الأيام المخصومة": "Days deducted",
   "خصم الغياب المعتمد": "Approved absence deduction",
   "رصيد تمت تسويته": "Settled leave balance",

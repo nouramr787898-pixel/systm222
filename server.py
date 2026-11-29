@@ -971,9 +971,7 @@ class Handler(BaseHTTPRequestHandler):
     note=str(d.get('note') or '').strip()
     decision_files=validate_attachments(d.get('attachments',[]))
     if r['type']=='investigation' and u['role']!='admin':fail('معالجة التحقيق من اختصاص الإدارة',403)
-    uses_annual_balance=r['type']=='annual_leave' or (r['type']=='sick_leave' and (
-     action=='approved' or (action=='cancelled' and 'annual_leave_debit_days' in json.loads(r['details']))))
-    if uses_annual_balance and r['contract_id']!=hr.ensure_contract(c,e):fail('لا يمكن تغيير طلب تابع لعقد سبق ترحيله')
+    if r['type']=='annual_leave' and r['contract_id']!=hr.ensure_contract(c,e):fail('لا يمكن تغيير طلب تابع لعقد سبق ترحيله')
     if action in ('rejected','declined') and not note:fail('سبب الرفض مطلوب')
     if action=='withdrawn':
      if r['created_by']!=u['id'] or r['status'] not in ('new','review'):fail('يمكنك سحب طلبك المعلق فقط',403)
@@ -1005,10 +1003,7 @@ class Handler(BaseHTTPRequestHandler):
      if r['days']>leave(c,e)['available']:fail('الرصيد غير كافٍ عند الاعتماد')
     if action=='approved' and r['type']=='sick_leave':
      first,last=request_date_range(r['start_date'],r['end_date'])
-     days=(last-first).days+1
-     if days>leave(c,e)['available']:fail('الرصيد السنوي غير كافٍ لخصم أيام الإجازة المرضية')
-     detail=json.loads(r['details']);detail['annual_leave_debit_days']=days
-     c.execute('UPDATE requests SET days=?,details=? WHERE id=?',(days,json.dumps(detail),rid))
+     c.execute('UPDATE requests SET days=? WHERE id=?',((last-first).days+1,rid))
     decision_status=action
     approval=c.execute('SELECT approval_mode FROM companies WHERE id=?',(e['company_id'],)).fetchone()[0]
     if r['type'] not in ('delegation','hr_contact','investigation','sick_leave','advance','termination') and action in ('approved','rejected','review'):
