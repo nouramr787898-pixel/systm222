@@ -498,25 +498,6 @@ class Handler(BaseHTTPRequestHandler):
   if u['role']=='admin':return True
   return bool(c.execute('SELECT 1 FROM employees e JOIN companies co ON co.id=e.company_id WHERE e.id=? AND e.company_id=? AND e.archived=0 AND co.archived=0',(u['employee_id'],u['company_id'])).fetchone())
  def account_routes(self,c,u,path,method):
-  if path=='/api/security/mfa' and method=='POST':
-   import base64
-   d=self.input();full=c.execute('SELECT password_hash FROM users WHERE id=?',(u['id'],)).fetchone()
-   security.attempt(c,u['username'],security.peer(self),sys.modules[__name__])
-   if not verifypw(str(d.get('password','')),full[0]):fail('كلمة المرور الحالية غير صحيحة',403)
-   action=d.get('action');row=c.execute('SELECT * FROM user_mfa WHERE user_id=?',(u['id'],)).fetchone()
-   if action=='enroll':
-    if row and row['enabled']:fail('المصادقة مفعلة بالفعل؛ عطّلها أولًا')
-    secret=base64.b32encode(secrets.token_bytes(20)).decode()
-    c.execute('INSERT INTO user_mfa(user_id,secret) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET secret=excluded.secret',(u['id'],secret));c.commit();self.write({'secret':secret,'issuer':'EHKAM','account':u['username']});return True
-   if action=='confirm':
-    if not row or row['enabled']:fail('ابدأ إعداد المصادقة أولًا')
-    step=int(time.time())//30
-    if not any(hmac.compare_digest(security.totp(row['secret'],n),str(d.get('otp',''))) for n in (step-1,step,step+1)):fail('رمز المصادقة غير صالح')
-    c.execute('UPDATE user_mfa SET enabled=1,last_step=? WHERE user_id=?',(step,u['id']))
-   elif action=='disable':
-    security.verify_mfa(c,u['id'],d.get('otp',''),sys.modules[__name__]);c.execute('DELETE FROM user_mfa WHERE user_id=?',(u['id'],))
-   else:fail('إجراء غير صالح')
-   record(c,u,'mfa_'+action,'user',u['id']);c.commit();self.write({'ok':True});return True
   if re.fullmatch('/api/admin/accounts/[0-9]+',path) and method=='POST':
    if permissions.profile(c,u)!='owner':fail('إدارة الحسابات للإدارة العامة فقط',403)
    d=self.input();security.attempt(c,u['username'],security.peer(self),sys.modules[__name__]);full=c.execute('SELECT password_hash FROM users WHERE id=?',(u['id'],)).fetchone()
@@ -632,7 +613,6 @@ class Handler(BaseHTTPRequestHandler):
     if not u or not verifypw(str(d.get('password',''))[:128],u['password_hash']) or u['role']!=d.get('account_role'):
      c.execute('INSERT INTO audit(user_id,username,action,entity,info,timestamp) VALUES(NULL,?,"login_failed","user",?,?)',(username,json.dumps({'peer_hash':security.digest(security.peer(self))}),now()));c.commit();fail('بيانات الدخول أو نوع الحساب غير صحيحة',401)
     if not self.account_active(c,u):fail('الحساب غير نشط؛ راجع الإدارة',403)
-    security.verify_mfa(c,u['id'],d.get('otp',''),sys.modules[__name__])
     token=security.create(c,u['id'],self.headers.get('User-Agent',''))
     record(c,u,'login','user',u['id']);c.commit()
     if path=='/api/mobile/login':return self.write({'ok':True,'session_token':token,'expires_in':security.ABSOLUTE_SECONDS,'idle_timeout':security.IDLE_SECONDS})

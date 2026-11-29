@@ -2,7 +2,6 @@
 import datetime as dt
 import json
 import sqlite3
-import time
 import unittest
 from unittest.mock import patch
 import payroll
@@ -58,16 +57,11 @@ class ProfessionalTests(unittest.TestCase):
         self.assertEqual(other('me')[0],401)
         self.client('admin','LongNewPassword!123')
 
-    def test_totp_enrollment_and_replay_prevention(self):
-        stamp=int(time.time())//30*30
-        with patch.object(security.time,'time',return_value=stamp):
-            code,result=self.employee('security/mfa',{'action':'enroll','password':'Employee@123'});self.assertEqual(code,200)
-            secret=result['secret'];otp=security.totp(secret,stamp//30)
-            self.assertEqual(self.employee('security/mfa',{'action':'confirm','password':'Employee@123','otp':otp})[0],200)
-        with patch.object(security.time,'time',return_value=stamp+30):
-            client=self.client();data={'username':'employee','password':'Employee@123','account_role':'employee','otp':security.totp(secret,stamp//30+1)}
-            self.assertEqual(client('login',data)[0],200)
-            self.assertEqual(client('login',data)[0],401)
+    def test_legacy_authenticator_enrollment_does_not_block_web_login(self):
+        with server.conn() as c:
+            c.execute("INSERT INTO user_mfa(user_id,secret,enabled) SELECT id,'unused',1 FROM users WHERE username='employee'")
+        self.client('employee','Employee@123')
+        self.assertEqual(self.employee('security/mfa',{'action':'enroll','password':'Employee@123'})[0],404)
 
     def test_saudi_only_contacts_and_timezone(self):
         self.assertEqual(self.admin('employees/2',{'phone_country':'+20','phone_local':'1012345678'})[0],400)

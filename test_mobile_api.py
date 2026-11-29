@@ -49,13 +49,11 @@ class MobileApiTests(unittest.TestCase):
             self.assertEqual(self.call('me',headers={'Cookie':cookie,'Authorization':header})[0],401)
         self.assertEqual(self.call('me',headers={'Cookie':cookie})[0],200)
 
-    def test_native_login_keeps_mfa_and_origin_checks(self):
+    def test_native_login_ignores_legacy_mfa_and_keeps_origin_checks(self):
         secret='JBSWY3DPEHPK3PXP'
         with server.conn() as c:c.execute('INSERT INTO user_mfa(user_id,secret,enabled,last_step) VALUES(1,?,1,0)',(secret,))
         body={'username':'admin','password':'Admin@123','account_role':'admin'}
-        self.assertEqual(self.call('mobile/login',body)[0],401)
-        otp=server.security.totp(secret,int(time.time())//30)
-        self.assertEqual(self.call('mobile/login',{**body,'otp':otp})[0],200)
+        self.assertEqual(self.call('mobile/login',body)[0],200)
         self.assertEqual(self.call('mobile/login',{'username':'employee','password':'Employee@123','account_role':'employee'},headers={'Origin':'https://outside.invalid'})[0],403)
 
 

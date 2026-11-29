@@ -30,6 +30,7 @@ async function assistantPage(){
  let busy=false;let history=[];
  root.querySelector('#assistantCompanyBox').innerHTML=companyControl('assistantCompany',companyPageChoices.get('assistant')||'');
  const company=root.querySelector('[name=assistantCompany]');
+ if(me.role==='manager'){company.value=String(me.company_id);root.querySelector('#assistantCompanyBox').hidden=true;welcome.querySelector('p').textContent='اسأل عن موظفي شركتك وحضورهم وطلباتهم والأعمال التي تحتاج متابعة.'}
  company.onchange=()=>{companyPageChoices.set('assistant',company.value);history=[];messages.replaceChildren();welcome.hidden=false};
  const resize=()=>{input.style.height='auto';input.style.height=Math.min(160,input.scrollHeight)+'px';root.querySelector('#assistantCounter').textContent=input.value.length.toLocaleString('ar-SA')+' / ١٢٠٠'};
  input.addEventListener('input',resize);

@@ -25,11 +25,13 @@ function optionCompany(select,option){
 function bindEmployeeCompany(form){
  const selectors=[...form.querySelectorAll('select')].filter(s=>employeeSelectorNames.has(s.name)||s.name==='request_id'||s.name==='vacancy_id');
  if(!selectors.length)return;
- const recordCompany=form.querySelector('[data-company-context]')?.dataset.companyContext;
+ const supervisorCompany=me?.role==='manager'?String(me.company_id):'';
+ const recordCompany=supervisorCompany||form.querySelector('[data-company-context]')?.dataset.companyContext;
  let company=form.querySelector('[name=company_id],[name=selection_company_id],[name=filter_company_id]');
  if(!company){const box=document.createElement('div');box.innerHTML=companyControl('selection_company_id',recordCompany||companyPageChoices.get(view)||'');company=box.querySelector('select');selectors[0].closest('label').before(company.closest('label'))}
  if(recordCompany){const markup=visibleCompanyOptions(true).filter(([id])=>id===recordCompany).map(([id,name])=>`<option value="${esc(id)}">${esc(name)}</option>`).join('');if(company.innerHTML!==markup)company.innerHTML=markup;company.value=recordCompany}
  company.required=true;
+ if(supervisorCompany)company.closest('label').hidden=true;
  // A real preselected context (company page or employee record) is retained.
  if(!company.dataset.companyReady){company.dataset.companyReady='1';if(!company.disabled&&!companyPageChoices.has(view)&&company.options.length>1&&!company.querySelector('option[value=""]')){company.insertAdjacentHTML('afterbegin','<option value="">اختر الشركة أولًا</option>');company.value=''}
   company.addEventListener('change',()=>{for(const select of form.querySelectorAll('select[data-company-employee]'))filterCompanyEmployee(select,company,true)},true);
@@ -70,12 +72,13 @@ let companyEnhanceQueued=false;
 new MutationObserver(()=>{if(companyEnhanceQueued)return;companyEnhanceQueued=true;queueMicrotask(()=>{companyEnhanceQueued=false;const form=$('#modal form');if(form)bindEmployeeCompany(form)})}).observe($('#modalBody'),{childList:true,subtree:true});
 
 function pageCompanyGate(key,draw,includeArchived=false){
+ if(me.role==='manager'){companyPageChoices.set(key,String(me.company_id));return true}
  const chosen=companyPageChoices.get(key)||'';
  if(!visibleCompanyOptions(includeArchived).some(([id])=>id===String(chosen))){companyPageChoices.delete(key);$('#main').innerHTML=`<section class="panel company-first-gate"><p>اختر الشركة أولًا لعرض موظفيها وإجراءاتهم.</p>${companyControl('page_company_id','',includeArchived)}</section>`;$('#main [name=page_company_id]').onchange=e=>{if(!e.target.value)return;companyPageChoices.set(key,e.target.value);selectedEmployee=null;draw().catch(error=>notify(error.message,true))};return false}
  return true;
 }
 function pageCompanyBar(key,draw){
- if(view!==key)return;$('#main .company-first-filter')?.remove();
+ if(view!==key||me.role==='manager')return;$('#main .company-first-filter')?.remove();
  const label=document.createElement('div');label.className='filterbar company-first-filter';label.innerHTML=companyControl('page_company_id',companyPageChoices.get(key)||'');$('#main').prepend(label);
  label.querySelector('select').onchange=e=>{companyPageChoices.set(key,e.target.value);selectedEmployee=null;draw().catch(error=>notify(error.message,true))};
 }

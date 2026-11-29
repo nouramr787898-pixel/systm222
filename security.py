@@ -88,25 +88,6 @@ def same_origin(handler, core):
             core.fail('طلب من مصدر غير مسموح',403)
 
 
-def totp(secret,step):
-    import base64,hmac,struct
-    key=base64.b32decode(secret,casefold=True)
-    value=hmac.new(key,struct.pack('>Q',step),'sha1').digest()
-    offset=value[-1]&15
-    return str((int.from_bytes(value[offset:offset+4],'big')&0x7fffffff)%1000000).zfill(6)
-
-
-def verify_mfa(c,uid,code,core):
-    import hmac
-    row=c.execute('SELECT * FROM user_mfa WHERE user_id=? AND enabled=1',(uid,)).fetchone()
-    if not row:return
-    stamp=int(time.time())//30
-    step=next((n for n in (stamp-1,stamp,stamp+1) if n>row['last_step'] and hmac.compare_digest(totp(row['secret'],n),str(code))),None)
-    if step is None:core.fail('رمز تطبيق المصادقة مطلوب أو غير صالح',401)
-    changed=c.execute('UPDATE user_mfa SET last_step=? WHERE user_id=? AND last_step<?',(step,uid,step))
-    if changed.rowcount!=1:core.fail('رمز المصادقة مستعمل',401)
-
-
 def peer(handler):
     """Trust forwarding headers only from explicitly configured proxy networks."""
     import ipaddress

@@ -252,8 +252,7 @@ class LoginPage extends StatefulWidget {
 
 class _LoginState extends State<LoginPage> {
   final username = TextEditingController(),
-      password = TextEditingController(),
-      otp = TextEditingController();
+      password = TextEditingController();
   String role = 'employee', error = '';
   bool busy = false;
   Future<void> login() async {
@@ -273,7 +272,6 @@ class _LoginState extends State<LoginPage> {
                 'username': username.text.trim(),
                 'password': password.text,
                 'account_role': role,
-                'otp': westernDigits(otp.text.trim()),
               },
             )
             as Map,
@@ -283,7 +281,6 @@ class _LoginState extends State<LoginPage> {
         await widget.api.call('/me') as Map,
       );
       password.clear();
-      otp.clear();
       if (mounted) widget.onLogin(user);
     } catch (e) {
       if (mounted) setState(() => error = safeError(e));
@@ -296,7 +293,6 @@ class _LoginState extends State<LoginPage> {
   void dispose() {
     username.dispose();
     password.dispose();
-    otp.dispose();
     super.dispose();
   }
 
@@ -322,11 +318,6 @@ class _LoginState extends State<LoginPage> {
                 ], busy ? null : (v) => setState(() => role = v)),
                 input('اسم المستخدم', username),
                 input('كلمة المرور', password, secret: true),
-                input(
-                  'رمز المصادقة الثنائية إن كان مفعّلًا',
-                  otp,
-                  keyboard: TextInputType.number,
-                ),
                 errorBox(error.isEmpty ? widget.error : error),
                 action(
                   busy ? 'جارٍ الدخول…' : 'تسجيل الدخول',
@@ -494,8 +485,11 @@ class _WorkspaceState extends State<Workspace> {
         actionIds = rows(values[3]).map((r) => integer(r['id'])).toList();
         notifications = rows(values[4]);
         leave = balance;
-        if (!companies.any((c) => str(c['id']) == company))
+        if (user['role'] == 'manager') {
+          company = str(user['company_id']);
+        } else if (!companies.any((c) => str(c['id']) == company)) {
           company = companies.length == 1 ? str(companies.first['id']) : '';
+        }
       });
       if (tab == 'attendance') await loadAttendance();
     } catch (e) {
@@ -1050,7 +1044,8 @@ class _WorkspaceState extends State<Workspace> {
                 child: Text(info),
               ),
             if (loading) const LinearProgressIndicator(),
-            if ([
+            if (user['role'] != 'manager' &&
+                [
                   'directory',
                   'requests',
                   'attendance',
