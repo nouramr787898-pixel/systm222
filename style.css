@@ -214,5 +214,18 @@
 .sidebar .brand:has(.brand-logo-img){flex-direction:column;align-items:flex-start}
 .brand-logo-img{display:block;width:100%;height:auto;border-radius:8px;padding:6px;background:#fefefe}
 
-#loginLanguage{position:absolute;top:16px;left:20px;color:#fff;background:#0d3029;border-color:#9cc1b3;white-space:nowrap}
-#loginLanguage:hover,#loginLanguage:focus-visible{background:#205444}
+#loginLanguage,#installApp{position:absolute;top:16px;color:#fff;background:#0d3029;border-color:#9cc1b3;white-space:nowrap}
+#loginLanguage{left:20px}
+#installApp{right:20px}
+#loginLanguage:hover,#loginLanguage:focus-visible,#installApp:hover,#installApp:focus-visible{background:#205444}
+#installGuide{width:min(440px,calc(100vw - 32px));color:var(--text);padding:clamp(18px,5vw,28px)}
+#installGuide h2{margin:0;font-size:1.3rem}
+#installGuide ol{display:grid;gap:10px;padding-inline-start:1.5rem;margin:16px 0 22px}
+#installGuide li{padding-inline-start:4px;line-height:1.65}
+#installGuide li::marker{color:var(--green);font-weight:700}
+#installGuide button{width:100%}
+.password-eye{display:grid;place-items:center}
+@media(max-width:600px) and (orientation:portrait){
+ .intro-lockup{--logo-width:clamp(140px,46vw,240px);--logo-gap:clamp(12px,4vw,24px);width:94vw}
+ .intro-name{font-size:clamp(26px,7.2vw,42px)}
+}

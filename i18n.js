@@ -36,6 +36,15 @@ Object.assign(uiEnglish, {
   "استحقاق العقد الشهري": "Monthly contract accrual",
   "أهلًا بك في بوابة إحكام": "Welcome to EHKAM Portal",
   "إحكام المسار": "EHKAM ALMASAR",
+  "حمّل التطبيق": "Install the app",
+  "ثبّت سيستم إحكام المسار على الآيفون": "Install EHKAM ALMASAR on iPhone",
+  "افتح هالصفحة من سفاري أول.": "Open this page in Safari first.",
+  "اضغط زر المشاركة تحت في المتصفح.": "Tap Share at the bottom of the browser.",
+  "اختر إضافة إلى الشاشة الرئيسية.": "Choose Add to Home Screen.",
+  "اضغط إضافة، وبتلقى أيقونة إحكام المسار على شاشتك الرئيسية.": "Tap Add. The EHKAM ALMASAR icon will appear on your Home Screen.",
+  "تمام": "Done",
+  "إظهار كلمة المرور": "Show password",
+  "إخفاء كلمة المرور": "Hide password",
   "سيستم إحكام المسار": "System EHKAM ALMASAR",
   "إدارة المنشآت وفصل بيانات كل منشأة": "Manage companies and their separate records",
   "نظرة سريعة على النشاط والطلبات داخل نطاق صلاحياتك": "Activity and requests within your access scope",
@@ -593,6 +602,7 @@ async function chooseLanguage(){
 }
 $('#switchLang').onclick=chooseLanguage;
 $('#loginLanguage').onclick=chooseLanguage;
+$('#installApp').onclick=()=>$('#installGuide').showModal();
 try{lang=localStorage.getItem('ehkam_language')==='en'?'en':'ar'}catch{}
 document.documentElement.lang=lang;document.documentElement.dir=lang==='en'?'ltr':'rtl';
 const languageObserver=new MutationObserver(()=>translatePage());
