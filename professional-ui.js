@@ -85,3 +85,27 @@ const renderBeforeQuality=render;render=async function(){if(view!=='data_quality
 const employeeBeforeEvidence=window.employeeDetail;window.employeeDetail=async function(id){await employeeBeforeEvidence(id);if(me.role==='admin'||me.employee_id===id){$('#modalBody').append(actionButton('مصادر رصيد الإجازة',async()=>{try{const out=await api('/leave/evidence?employee_id='+id);openModal('مصادر رصيد الإجازة',`<p>${esc(out.opening_provenance)}</p><p>الافتتاحي المسجل: ${fmt(out.opening_recorded)} · المتاح: ${fmt(out.balance.available)}</p><h4>استحقاقات شهرية مسجلة حسب تاريخ العقد</h4>${simpleTable(out.balance.monthly_history)}<h4>إجازات معتمدة</h4>${simpleTable(out.approved_leave)}<h4>خصومات غياب معتمدة</h4>${simpleTable(out.approved_absences)}<h4>تسويات محفوظة</h4>${simpleTable(out.settlements)}`)}catch(e){notify(e.message,true)}}))}};
 
 function payrollSimulationTable(lines){return `<div class="table-wrap"><table><thead><tr>${['الموظف','البدلات','الإجمالي','خصم الغياب','غير مدفوع','السلف','الصافي'].map(label=>`<th>${label}</th>`).join('')}</tr></thead><tbody>${lines.map(line=>`<tr><td>${esc(line.name)}</td><td><details class="allowance-breakdown"><summary aria-label="تفاصيل بدلات ${esc(line.name)}">${money(line.allowances_cents)}</summary><dl>${Object.entries(line.allowance_breakdown_cents||{}).map(([key,value])=>`<div><dt>${esc(({housing:'بدل السكن',transport:'بدل المواصلات / المصاريف',other:'بدلات أخرى'})[key]||key)}</dt><dd>${money(value)}</dd></div>`).join('')}</dl><small>قيم الفترة المحاكاة؛ البدلات مشمولة في الإجمالي.</small></details></td>${[line.earned_cents,line.absence_cents,line.unpaid_cents,line.loan_cents,line.net_cents].map(value=>`<td>${money(value)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`}
+
+const detailBeforeContractCorrection=window.employeeDetail;
+window.employeeDetail=async function(id){
+ await detailBeforeContractCorrection(id);
+ if(me.role!=='admin'||!['owner','hr'].includes(me.profile))return;
+ $('#modalBody').append(actionButton('تصحيح تاريخ العقد',async()=>{
+  try{
+   const contracts=await api('/contracts?employee_id='+id);
+   const contract=contracts.find(row=>!row.closed_at);
+   if(!contract)return notify('ما فيه عقد حالي للتصحيح',true);
+   openModal('تصحيح تاريخ العقد',formwrap([
+    field('start_date','بداية العقد','date',contract.start_date,'required',false),
+    field('end_date','نهاية العقد','date',contract.end_date,'required',false),
+    '<label class="full">سبب التصحيح<textarea name="reason" maxlength="1000" required></textarea></label>',
+   ]),async values=>{
+    await api('/contracts/correct-dates',{
+     ...values,employee_id:id,contract_id:contract.id,
+     previous_start_date:contract.start_date,previous_end_date:contract.end_date,
+    });
+    notify('تم تصحيح تاريخ العقد');
+   });
+  }catch(error){notify(error.message,true)}
+ }));
+};

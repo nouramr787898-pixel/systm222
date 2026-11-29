@@ -59,6 +59,30 @@ class HRTests(unittest.TestCase):
         self.assertEqual(self.employee('leave/2')[1]['available'],32)
         self.assertNotEqual(old['contract_id'],self.employee('leave/2')[1]['contract_id'])
 
+    def test_contract_date_correction_preserves_request_and_audits_change(self):
+        server.TODAY=lambda:dt.date(2026,4,1)
+        rid=self.create('annual_leave',start_date='01/04/2026',end_date='01/04/2026')
+        old=self.admin('contracts?employee_id=2')[1][-1]
+        data={'employee_id':2,'contract_id':old['id'],
+              'previous_start_date':old['start_date'],'previous_end_date':old['end_date'],
+              'start_date':old['start_date'],'end_date':'2027-02-01'}
+        path='contracts/correct-dates'
+        self.assertEqual(self.employee(path,{**data,'reason':'تصحيح'})[0],403)
+        self.assertEqual(self.admin(path,data)[0],400)
+        self.assertEqual(self.admin(path,{**data,'end_date':'2026-03-31','reason':'تصحيح'})[0],409)
+        self.assertEqual(self.admin(path,{**data,'reason':'تصحيح خطأ إدخال'}),(200,{'ok':True,'contract_id':old['id']}))
+        self.assertEqual(self.admin(path,{**data,'reason':'بيانات قديمة'})[0],409)
+        contracts=self.admin('contracts?employee_id=2')[1]
+        self.assertEqual(contracts,[{**old,'end_date':'2027-02-01'}])
+        with server.conn() as c:
+            request=c.execute('SELECT status,contract_id FROM requests WHERE id=?',(rid,)).fetchone()
+            self.assertEqual(tuple(request),('new',old['id']))
+            self.assertEqual(c.execute('SELECT contract_end FROM employees WHERE id=2').fetchone()[0],'2027-02-01')
+            audit=json.loads(c.execute("SELECT info FROM audit WHERE action='contract_date_correction'").fetchone()[0])['details']
+            self.assertEqual(audit['previous_end_date'],old['end_date'])
+            self.assertEqual(audit['end_date'],'2027-02-01')
+            self.assertEqual(audit['reason'],'تصحيح خطأ إدخال')
+
     def test_contract_end_cap_and_month_end_anniversary(self):
         server.TODAY=lambda:dt.date(2028,10,27)
         self.assertEqual(self.employee('leave/2')[1]['accrued'],0)
