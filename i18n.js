@@ -43,7 +43,6 @@ Object.assign(uiEnglish, {
   "اضغط على الثلاث نقاط ⋮ فوق في المتصفح.": "Tap the three dots ⋮ at the top of the browser.",
   "اختر «التثبيت» أو «إنشاء اختصار»، حسب اللي يطلع لك.": "Choose Install or Create shortcut, depending on what you see.",
   "اضغط «تثبيت» أو «إضافة»، وبتلقى أيقونة إحكام المسار على شاشتك الرئيسية.": "Tap Install or Add. The EHKAM ALMASAR icon will appear on your Home Screen.",
-  "إذا تبي يفتح بدون شريط العنوان، اختر «التثبيت» إذا طلع لك. «إنشاء اختصار» يفتحه من كروم.": "For an app window without an address bar, choose Install if available. Create shortcut opens the site in Chrome.",
   "تبغى تسجّل خروج؟": "Do you want to sign out?",
   "نسيت كلمة المرور؟": "Forgot your password?",
   "تسجيل خروج": "Sign out",
