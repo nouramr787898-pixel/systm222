@@ -220,14 +220,14 @@
 .install-actions{display:flex;gap:8px;direction:rtl}
 html[dir="ltr"] .install-actions{direction:ltr}
 @media(max-width:640px){
- .login-bg{padding-block-start:16px;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;row-gap:18px}
- .login-card{align-self:start;min-width:0}
+ .login-bg{--login-gutter:max(clamp(12px,4vw,20px),env(safe-area-inset-left,0px),env(safe-area-inset-right,0px));padding-block-start:16px;padding-inline:var(--login-gutter);grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;row-gap:18px}
+ .login-card{align-self:start;min-width:0;width:min(510px,100%)}
  .login-card .role-choices{grid-template-columns:repeat(3,minmax(0,1fr))}
  .login-card .role-option span{font-size:clamp(11px,3.2vw,14px);padding-inline:3px}
  .login-toolbar{position:static;width:min(510px,100%);align-self:start;flex-direction:column;gap:10px}
  .install-actions{display:grid;width:100%;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
- .install-actions .login-action{min-height:44px;gap:5px;padding:8px 6px;font-size:clamp(12px,3.5vw,14px);line-height:1.4;white-space:normal;text-align:center}
- .install-actions svg{width:15px;height:15px}
+ .install-actions .login-action{min-width:0;min-height:44px;gap:4px;padding:8px 4px;font-size:clamp(10px,3.25vw,14px);line-height:1.4;white-space:nowrap;text-align:center}
+ .install-actions svg{width:clamp(11px,3.3vw,15px);height:clamp(11px,3.3vw,15px)}
 }
 .standalone-ios .install-actions{display:none}
 @media(display-mode:standalone),(display-mode:fullscreen),(display-mode:minimal-ui){
