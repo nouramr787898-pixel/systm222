@@ -591,7 +591,7 @@ async function chooseLanguage(){
  translatePage();await render();translatePage();
 }
 $('#switchLang').onclick=chooseLanguage;
-const loginLanguage=document.createElement('button');loginLanguage.type='button';loginLanguage.id='loginLanguage';loginLanguage.className='ghost';loginLanguage.textContent='English / العربية';$('#loginForm').prepend(loginLanguage);loginLanguage.onclick=chooseLanguage;
+$('#loginLanguage').onclick=chooseLanguage;
 try{lang=localStorage.getItem('ehkam_language')==='en'?'en':'ar'}catch{}
 document.documentElement.lang=lang;document.documentElement.dir=lang==='en'?'ltr':'rtl';
 const languageObserver=new MutationObserver(()=>translatePage());
