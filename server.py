@@ -398,11 +398,15 @@ def remaining_months(date_end,today):
  if d.day<today.day:months-=1
  return max(0,months)
 
-def business_days(e,start,end,c=None,include_internal_rest=False):
+def request_date_range(start,end):
  try:a=datetime.date.fromisoformat(start);b=datetime.date.fromisoformat(end)
  except Exception:fail('تاريخ غير صالح')
  if b<a:fail('تاريخ النهاية قبل البداية')
  if (b-a).days>365:fail('الفترة أكبر من سنة')
+ return a,b
+
+def business_days(e,start,end,c=None,include_internal_rest=False):
+ a,b=request_date_range(start,end)
  total=0;internal_rest=0
  for offset in range((b-a).days+1):
   day=a+datetime.timedelta(days=offset);historical=workforce.terms_at(c,e,day.isoformat()) if c is not None else e
@@ -937,7 +941,9 @@ class Handler(BaseHTTPRequestHandler):
      if not math.isfinite(amount) or not math.isfinite(inst):fail('مبلغ السلفة والقسط غير صحيحين')
     if typ in ('annual_leave','sick_leave','unpaid_leave','permission','delegation'):
      if not a or not b:fail('تاريخ البداية والنهاية مطلوبان')
-     if typ!='annual_leave':days=business_days(e,a,b,c)
+     if typ=='sick_leave':
+      first,last=request_date_range(a,b);days=(last-first).days+1
+     elif typ!='annual_leave':days=business_days(e,a,b,c)
     if typ=='annual_leave':
      days=hr.annual_leave_days(c,e,a,b,detail['last_day_fraction'],sys.modules[__name__])
      bal=leave(c,e)
@@ -965,7 +971,9 @@ class Handler(BaseHTTPRequestHandler):
     note=str(d.get('note') or '').strip()
     decision_files=validate_attachments(d.get('attachments',[]))
     if r['type']=='investigation' and u['role']!='admin':fail('معالجة التحقيق من اختصاص الإدارة',403)
-    if r['type']=='annual_leave' and r['contract_id']!=hr.ensure_contract(c,e):fail('لا يمكن تغيير طلب تابع لعقد سبق ترحيله')
+    uses_annual_balance=r['type']=='annual_leave' or (r['type']=='sick_leave' and (
+     action=='approved' or (action=='cancelled' and 'annual_leave_debit_days' in json.loads(r['details']))))
+    if uses_annual_balance and r['contract_id']!=hr.ensure_contract(c,e):fail('لا يمكن تغيير طلب تابع لعقد سبق ترحيله')
     if action in ('rejected','declined') and not note:fail('سبب الرفض مطلوب')
     if action=='withdrawn':
      if r['created_by']!=u['id'] or r['status'] not in ('new','review'):fail('يمكنك سحب طلبك المعلق فقط',403)
@@ -991,10 +999,16 @@ class Handler(BaseHTTPRequestHandler):
     if r['type']=='termination':
      last=json.loads(r['details']).get('last_work_day')
      if last:payroll.assert_open(c,e['id'],last,e['contract_end'] or '9999-12-31',sys.modules[__name__])
-    if (action=='approved' and r['type'] in ('annual_leave','sick_leave','unpaid_leave')) or (action=='accepted' and r['type']=='delegation'):workforce.overlap(c,e['id'],r['start_date'],r['end_date'],rid,sys.modules[__name__])
+    if (action=='approved' and r['type'] in ('annual_leave','unpaid_leave')) or (action=='accepted' and r['type']=='delegation'):workforce.overlap(c,e['id'],r['start_date'],r['end_date'],rid,sys.modules[__name__])
     if action=='approved' and r['type']=='annual_leave':
      if c.execute("SELECT 1 FROM requests WHERE employee_id=? AND id!=? AND status='approved' AND type IN ('annual_leave','sick_leave','unpaid_leave') AND start_date<=? AND end_date>=?",(e['id'],rid,r['end_date'],r['start_date'])).fetchone():fail('توجد إجازة معتمدة متداخلة')
      if r['days']>leave(c,e)['available']:fail('الرصيد غير كافٍ عند الاعتماد')
+    if action=='approved' and r['type']=='sick_leave':
+     first,last=request_date_range(r['start_date'],r['end_date'])
+     days=(last-first).days+1
+     if days>leave(c,e)['available']:fail('الرصيد السنوي غير كافٍ لخصم أيام الإجازة المرضية')
+     detail=json.loads(r['details']);detail['annual_leave_debit_days']=days
+     c.execute('UPDATE requests SET days=?,details=? WHERE id=?',(days,json.dumps(detail),rid))
     decision_status=action
     approval=c.execute('SELECT approval_mode FROM companies WHERE id=?',(e['company_id'],)).fetchone()[0]
     if r['type'] not in ('delegation','hr_contact','investigation','sick_leave','advance','termination') and action in ('approved','rejected','review'):

@@ -83,12 +83,28 @@ class ProfessionalTests(unittest.TestCase):
         self.assertEqual(self.admin('employees/2',{'basic':7000,'effective_on':'2025-01-01'})[0],400)
         self.assertEqual(self.employee('employees')[1][0]['basic'],6000)
 
-    def test_fraction_preview_and_cross_type_overlap(self):
+    def test_fraction_preview_and_overlapping_sick_leave_debit(self):
         body={'employee_id':2,'start_date':'2026-11-02','end_date':'2026-11-02','last_day_fraction':.5}
         preview=self.employee('leave/preview',body)[1];self.assertEqual(preview['days'],.5);self.assertEqual(preview['monthly_available'],1.75)
         rid=self.create('annual_leave',**body);self.assertEqual(self.admin(f'requests/{rid}',{'status':'approved'})[0],200)
         other=self.create('sick_leave',start_date='2026-11-02',end_date='2026-11-02',attachments=[self.file()])
-        self.assertEqual(self.admin(f'requests/{other}',{'status':'approved'})[0],400)
+        before=self.employee('leave/2')[1]['available']
+        self.assertEqual(self.admin(f'requests/{other}',{'status':'approved'})[0],200)
+        self.assertAlmostEqual(self.employee('leave/2')[1]['available'],before-1)
+        self.assertEqual(self.admin(f'requests/{other}',{'status':'cancelled'})[0],200)
+        self.assertAlmostEqual(self.employee('leave/2')[1]['available'],before)
+
+    def test_pending_sick_leave_on_weekly_rest_recalculates_on_approval(self):
+        rid=self.create('sick_leave',start_date='2026-11-06',end_date='2026-11-06',attachments=[self.file()])
+        with server.conn() as c:
+            self.assertEqual(c.execute('SELECT days FROM requests WHERE id=?',(rid,)).fetchone()[0],1)
+            c.execute('UPDATE requests SET days=0 WHERE id=?',(rid,))
+        before=self.employee('leave/2')[1]['available']
+        self.assertEqual(self.admin(f'requests/{rid}',{'status':'approved'})[0],200)
+        with server.conn() as c:
+            row=c.execute('SELECT type,days FROM requests WHERE id=?',(rid,)).fetchone()
+            self.assertEqual(tuple(row),('sick_leave',1))
+        self.assertAlmostEqual(self.employee('leave/2')[1]['available'],before-1)
 
     def test_withdrawal_and_termination_cancel(self):
         rid=self.create();self.assertEqual(self.employee(f'requests/{rid}',{'status':'withdrawn'})[0],200)
