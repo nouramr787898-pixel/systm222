@@ -1,5 +1,5 @@
 """EHKAM ALMASAR - local functional prototype. Run: python server.py"""
-import requested_batch
+import requested_batch, web_push
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 import delivery_updates, ai_assistant, hr, sys, calendar, gps_location, security, workforce, payroll, talent, directory_tools, permissions, ui_workflows
@@ -134,6 +134,7 @@ def init(seeder=None,allow_create=False):
  hr.migrate(c)
  import mobile_push
  mobile_push.migrate(c)
+ web_push.migrate(c)
  workforce.migrate(c);security.migrate(c);payroll.migrate(c);talent.migrate(c);directory_tools.migrate(c);permissions.migrate(c);requested_batch.migrate(c);delivery_updates.migrate(c);requested_batch.capture_leave_cutover(c,sys.modules[__name__])
  c.commit();c.close()
 
@@ -510,7 +511,7 @@ class Handler(BaseHTTPRequestHandler):
    if scope and not c.execute('SELECT 1 FROM companies WHERE id=? AND archived=0',(scope,)).fetchone():fail('شركة غير متاحة')
    c.execute('DELETE FROM admin_profiles WHERE user_id=?',(target,))
    if chosen!='owner':c.execute('INSERT INTO admin_profiles(user_id,profile,company_id) VALUES(?,?,?)',(target,chosen,scope))
-   c.execute('UPDATE users SET disabled=? WHERE id=?',(int(disabled),target));c.execute('DELETE FROM auth_sessions WHERE user_id=?',(target,))
+   c.execute('UPDATE users SET disabled=? WHERE id=?',(int(disabled),target));c.execute('UPDATE web_push_devices SET enabled=0 WHERE user_id=?',(target,));c.execute('DELETE FROM auth_sessions WHERE user_id=?',(target,))
    record(c,u,'admin_access_update','user',target,{'profile':chosen,'company_scope':scope,'disabled':disabled});c.commit();self.write({'ok':True});return True
   if path=='/api/admin/accounts':
    if u['role']!='admin':fail('غير مصرح',403)
@@ -535,7 +536,7 @@ class Handler(BaseHTTPRequestHandler):
   if path=='/api/security/revoke' and method=='POST':
    d=self.input();full=c.execute('SELECT password_hash FROM users WHERE id=?',(u['id'],)).fetchone()
    if not verifypw(str(d.get('password','')),full[0]):fail('كلمة المرور الحالية غير صحيحة',403)
-   c.execute('DELETE FROM auth_sessions WHERE user_id=?',(u['id'],));record(c,u,'sessions_revoked','user',u['id']);c.commit();self.write({'ok':True});return True
+   c.execute('UPDATE web_push_devices SET enabled=0 WHERE user_id=?',(u['id'],));c.execute('DELETE FROM auth_sessions WHERE user_id=?',(u['id'],));record(c,u,'sessions_revoked','user',u['id']);c.commit();self.write({'ok':True});return True
   if path=='/api/security/employee-passwords':
    if permissions.profile(c,u) not in ('owner','hr','manager'):fail('تغيير كلمات الموظفين للإدارة والمشرف المختص فقط',403)
    if method=='GET':
@@ -552,7 +553,7 @@ class Handler(BaseHTTPRequestHandler):
    password=str(d.get('new_password',''))
    if not security.valid_password(password):fail('كلمة المرور الجديدة 8–128 حرفًا')
    c.execute('UPDATE users SET password_hash=?,must_change_password=0 WHERE id=?',(hashpw(password),target['id']))
-   c.execute('DELETE FROM auth_sessions WHERE user_id=?',(target['id'],))
+   c.execute('UPDATE web_push_devices SET enabled=0 WHERE user_id=?',(target['id'],));c.execute('DELETE FROM auth_sessions WHERE user_id=?',(target['id'],))
    c.execute('UPDATE password_resets SET used=1 WHERE user_id=?',(target['id'],))
    record(c,u,'employee_password_change','employee',employee['id'],{'user_id':target['id']})
    c.commit();self.write({'ok':True});return True
@@ -563,7 +564,7 @@ class Handler(BaseHTTPRequestHandler):
    password=str(d.get('new_password',''))
    if not verifypw(str(d.get('current_password','')),full[0]):fail('كلمة المرور الحالية غير صحيحة',403)
    if not security.valid_password(password) or password==str(d.get('current_password','')):fail('كلمة المرور الجديدة 8–128 حرفًا ومختلفة عن الحالية')
-   c.execute('UPDATE users SET password_hash=?,must_change_password=0 WHERE id=?',(hashpw(password),u['id']));c.execute('DELETE FROM auth_sessions WHERE user_id=?',(u['id'],));record(c,u,'password_change','user',u['id']);c.commit();self.write({'ok':True});return True
+   c.execute('UPDATE users SET password_hash=?,must_change_password=0 WHERE id=?',(hashpw(password),u['id']));c.execute('UPDATE web_push_devices SET enabled=0 WHERE user_id=?',(u['id'],));c.execute('DELETE FROM auth_sessions WHERE user_id=?',(u['id'],));record(c,u,'password_change','user',u['id']);c.commit();self.write({'ok':True});return True
   return False
  def do_GET(self):self.process('GET')
  def do_POST(self):self.process('POST')
@@ -601,6 +602,7 @@ class Handler(BaseHTTPRequestHandler):
   if method=='GET' and path=='/hr-ui.js':return self.write((BASE/'hr-ui.js').read_bytes(),ctype='text/javascript')
   if method=='GET' and path=='/ux-controls.js':return self.write((BASE/'ux-controls.js').read_bytes(),ctype='text/javascript')
   if method=='GET' and path=='/intro.js':return self.write((BASE/'intro.js').read_bytes(),ctype='text/javascript')
+  if method=='GET' and path in ('/web-push.js','/web-push-worker.js'):return self.write((BASE/path.lstrip('/')).read_bytes(),ctype='text/javascript')
   if method=='GET' and path=='/app.js':return self.write((BASE/'app.js').read_bytes(),ctype='text/javascript')
   if method=='GET' and path=='/manifest.webmanifest':return self.write((BASE/'manifest.webmanifest').read_bytes(),ctype='application/manifest+json')
   if method=='GET' and path in ('/ehkam-app-192.png','/ehkam-app-512.png','/ehkam-logo-transparent.png','/favicon.ico','/favicon.png','/apple-touch-icon.png','/ehkam-icon.png','/ehkam-intro-icon.png','/ehkam-logo-full.png'):
@@ -738,13 +740,14 @@ class Handler(BaseHTTPRequestHandler):
     with LOCK:
      for token,uid in list(SESSIONS.items()):
       if uid==u['id']:SESSIONS.pop(token,None)
-    c.execute('DELETE FROM auth_sessions WHERE user_id=?',(u['id'],))
+    c.execute('UPDATE web_push_devices SET enabled=0 WHERE user_id=?',(u['id'],));c.execute('DELETE FROM auth_sessions WHERE user_id=?',(u['id'],))
     record(c,u,'password_reset','user',u['id']);c.commit();return self.write({'ok':True})
    u=self.actor(c)
    permissions.guard(self,c,u,path,method,sys.modules[__name__])
    if u['must_change_password'] and u['role']!='employee' and path not in ('/api/me','/api/security/password','/api/security/sessions','/api/logout'):fail('غيّر كلمة المرور المؤقتة من أمان الحساب أولًا',403)
    import mobile_push
    if mobile_push.handle(self,c,u,path,method,sys.modules[__name__]):return
+   if web_push.handle(self,c,u,path,method,sys.modules[__name__]):return
    requested_batch.probation_sync(c,sys.modules[__name__]);c.commit()
    if requested_batch.handle(self,c,u,path,method,sys.modules[__name__]):return
    if ai_assistant.handle(self,c,u,path,method,sys.modules[__name__]):return
@@ -765,6 +768,7 @@ class Handler(BaseHTTPRequestHandler):
     if token:
      with LOCK:SESSIONS.pop(token,None)
      c.execute('UPDATE push_devices SET enabled=0 WHERE session_hash=?',(security.digest(token),))
+     c.execute('UPDATE web_push_devices SET enabled=0 WHERE session_hash=?',(security.digest(token),))
      c.execute('DELETE FROM auth_sessions WHERE token_hash=?',(security.digest(token),));c.commit()
     return self.write({'ok':True},headers={'Set-Cookie':'ehkam_session=; Max-Age=0; HttpOnly; SameSite=Strict; Path=/'})
    if path=='/api/dashboard' and method=='GET':
@@ -1164,6 +1168,7 @@ if __name__=='__main__':
  validate_runtime_database();init()
  import notification_worker
  notification_worker.start_background(conn)
+ web_push.start_background(conn,sys.modules[__name__])
  port=int(os.environ.get('PORT','8765'))
  print(f'EHKAM working local server: http://127.0.0.1:{port}');# Never print credentials into public hosting logs
  ProductionHTTPServer(('0.0.0.0',port),Handler).serve_forever()

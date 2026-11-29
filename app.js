@@ -20,7 +20,7 @@ async function requestAttachments(form){const files=[...form.querySelector('[nam
 function dropdown(key,title,items,value=''){return `<label>${title}<select name="${key}">${items.map(([v,n])=>`<option value="${esc(v)}" ${String(v)===String(value)?'selected':''}>${esc(n)}</option>`).join('')}</select></label>`}
 const formwrap=(parts,btn='حفظ')=>`<form><div class="form-grid">${parts.join('')}</div><div class="form-actions"><button type="submit" class="primary">${btn}</button></div></form>`;
 async function refresh(){const calls=[api('/employees'),api('/requests?summary=1')];if(me.role==='admin')calls.push(api('/companies'));if(me.role==='manager')calls.push(api('/delegations'));const out=await Promise.all(calls);employees=out[0];requests=out[1];companies=me.role==='admin'?(out[2]||[]):[];delegationSources=me.role==='manager'?(out[2]||[]).filter(d=>d.target_manager_id===me.employee_id&&!d.revoked&&d.starts_on<=currentDate()&&d.ends_on>=currentDate()).map(d=>d.source_manager_id):[];window.lastDataRefresh=Date.now()}
-async function login(){try{me=await api('/me');$('#login').classList.add('hidden');$('#shell').classList.remove('hidden');$('#username').textContent=me.username;$('#roleTag').textContent={admin:'مدير النظام',manager:'المشرف المباشر',employee:'الموظف'}[me.role];if(me.must_change_password){view='security';return render()}await refresh();view=me.role==='admin'?'dashboard':me.role==='manager'?'requests':'profile';render()}catch{$('#login').classList.remove('hidden');$('#shell').classList.add('hidden')}}
+async function login(){try{me=await api('/me');$('#login').classList.add('hidden');$('#shell').classList.remove('hidden');$('#username').textContent=me.username;$('#roleTag').textContent={admin:'مدير النظام',manager:'المشرف المباشر',employee:'الموظف'}[me.role];if(me.must_change_password){view='security';return render()}await refresh();view=location.hash==='#notifications'?'notifications':me.role==='admin'?'dashboard':me.role==='manager'?'requests':'profile';document.dispatchEvent(new Event('ehkam:login'));render()}catch{$('#login').classList.remove('hidden');$('#shell').classList.add('hidden')}}
 $('#loginForm').onsubmit=async e=>{e.preventDefault();try{await api('/login',Object.fromEntries(new FormData(e.target)));e.target.reset();await login()}catch(x){notify(x.message,true)}};
 
 // Employee-only recovery with accessible segmented code input.
@@ -216,7 +216,11 @@ async function employeeSitesControl(id){const e=employees.find(x=>x.id===id);con
 let openedRequestLink='';
 const renderBeforeRequestLink=render;
 render=async function(){await renderBeforeRequestLink();const m=/^#request-(\d+)$/.exec(location.hash);if(me&&!me.must_change_password&&m&&openedRequestLink!==location.hash){openedRequestLink=location.hash;await requestDetail(Number(m[1]))}};
-window.addEventListener('hashchange',()=>{if(me)render()});
+function openNotificationLink(){if(me){if(location.hash==='#notifications'&&!me.must_change_password)view='notifications';render()}}
+window.addEventListener('hashchange',openNotificationLink);
+navigator.serviceWorker?.addEventListener('message',event=>{
+ if(event.data?.type==='ehkam-notification-open'&&event.data.hash===location.hash){openedRequestLink='';openNotificationLink()}
+});
 
 function attendanceSummary(rows,totalId=''){
  const ordered=[...rows].sort((a,b)=>String(a.day||'').localeCompare(String(b.day||'')));

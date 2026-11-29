@@ -36,6 +36,20 @@ Object.assign(uiEnglish, {
   "استحقاق العقد الشهري": "Monthly contract accrual",
   "أهلًا بك في بوابة إحكام": "Welcome to EHKAM Portal",
   "إحكام المسار": "EHKAM ALMASAR",
+  "فعّل إشعارات الجوال عشان توصلك تحديثات الطلبات والحضور.": "Enable phone notifications to receive request and attendance updates.",
+  "اسمح بالإشعارات": "Allow notifications",
+  "إشعارات الجوال": "Phone notifications",
+  "اضغط «اطلب الإذن» ثم اختر «سماح» في نافذة جهازك.": "Tap Request permission, then choose Allow on your device.",
+  "إذا ما ظهرت النافذة، افتح «الإعدادات»، ثم «الإشعارات»، ثم «إحكام المسار»، وفعّل «السماح بالإشعارات». لازم تفتح السيستم من أيقونته على الشاشة الرئيسية على iOS 16.4 أو أحدث.": "If no prompt appears, open Settings, Notifications, then EHKAM ALMASAR and enable Allow Notifications. Open the app from its Home Screen icon on iOS 16.4 or later.",
+  "إذا ما ظهرت النافذة، افتح إعدادات الإشعارات للتطبيق من إعدادات أندرويد. إذا فتحته من كروم، شيّك على أذونات الموقع والإشعارات في كروم.": "If no prompt appears, check app notifications in Android settings. If you opened the site from Chrome, check its site permissions and notifications.",
+  "اطلب الإذن": "Request permission",
+  "جرّب إشعار": "Send a test notification",
+  "إشعارات الجوال مفعّلة على هالجهاز.": "Phone notifications are enabled on this device.",
+  "الإذن مقفّل. اتبع الخطوات من إعدادات جهازك، وبعدها ارجع وجرب مرة ثانية.": "Notifications are blocked. Follow the device settings instructions and then try again.",
+  "الإذن ما تفعّل. تقدر تفعّله من إعدادات جهازك بالخطوات اللي فوق.": "Permission was not granted. Follow the instructions above to enable it in settings.",
+  "سجّل دخولك عشان نربط إشعارات هالجهاز بحسابك.": "Sign in to connect notifications on this device to your account.",
+  "ما قدرنا نفعّل الإشعارات الحين. جرّب مرة ثانية.": "Notifications could not be enabled. Try again.",
+  "أرسلنا طلب إشعار تجريبي. شيّك على إشعارات الجوال.": "Test notification queued. Check your phone notifications.",
   "حمّل التطبيق للآيفون": "Install for iPhone",
   "حمّل التطبيق للأندرويد": "Install for Android",
   "ثبّت سيستم إحكام المسار على الأندرويد": "Install EHKAM ALMASAR on Android",
@@ -603,7 +617,7 @@ function translateRoot(root,protectedValues){
   for(const attr of ['placeholder','aria-label','title','alt'])if(element.hasAttribute(attr))localizeValue(element,attr,element.getAttribute(attr),value=>element.setAttribute(attr,value),[]);
  }
 }
-translatePage=function(){const values=businessTextValues();for(const id of ['shell','modal','login','toast','logoutConfirm'])translateRoot(document.getElementById(id),values)};
+translatePage=function(){const values=businessTextValues();for(const id of ['shell','modal','login','toast','logoutConfirm','pushBanner','pushGuide'])translateRoot(document.getElementById(id),values)};
 async function chooseLanguage(){
  lang=lang==='ar'?'en':'ar';try{localStorage.setItem('ehkam_language',lang)}catch{}
  document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';

@@ -18,6 +18,7 @@ import production_db
 import server
 
 CLEAR_TABLES=(
+    'web_push_outbox','web_push_devices','web_push_attendance_notices','push_outbox','push_devices',
     'employee_probations','supervisor_tasks','leave_accrual_cutover',
     'approval_delegations','company_policy_terms','import_previews','candidates','vacancies','appraisals','training_records',
     'loan_repayments','payroll_events','payroll_lines','payroll_runs','loans','pay_adjustments',
@@ -27,7 +28,7 @@ CLEAR_TABLES=(
     'attendance','password_resets','employee_number_history','requests','contracts',
     'schedules','work_sites','holidays','employees','companies','audit',
 )
-KEEP_TABLES={'users','employee_number_sequence','schema_migrations','production_identity','admin_profiles','user_mfa'}
+KEEP_TABLES={'users','employee_number_sequence','schema_migrations','production_identity','admin_profiles','user_mfa','web_push_identity'}
 
 
 def guard(database,expected_id):

@@ -244,9 +244,9 @@ def reconcile_absences(c,eid,start,end,core):
         c.execute('UPDATE absences SET status=?,leave_days=?,salary_deduction=? WHERE id=?',('approved' if remaining else 'covered_leave',remaining,round(row['original_salary']*remaining,2),row['id']))
 
 
-def scan_absences(c,e,start,end,core):
+def scan_absences(c,e,start,end,core,through=None):
     a=dt.date.fromisoformat(start);b=dt.date.fromisoformat(end)
-    if b>=core.TODAY():b=core.TODAY()-dt.timedelta(days=1)
+    b=min(b,through if through is not None else core.TODAY()-dt.timedelta(days=1))
     if (b-a).days>366:core.fail('اختر فترة لا تزيد على سنة')
     result=[];week={int(x) for x in e['workweek'].split(',')}
     for i in range(max(0,(b-a).days+1)):
@@ -424,6 +424,8 @@ def handle(h,c,u,path,method,core):
         rate,basis=daily_rate(c,e,dt.date.fromisoformat(day),core) if status=='approved' else (0,'')
         cid=ensure_contract(c,e);fraction=items[0]['leave_days'] if status=='approved' else 0
         c.execute('INSERT INTO absences(employee_id,contract_id,day,status,leave_days,salary_deduction,salary_basis,original_salary,note,decided_by,decided_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(e['id'],cid,day,status,fraction,round(rate*fraction,2),basis,rate,note,u['id'],core.now()))
+        message=('تم اعتماد الغياب' if status=='approved' else 'تم قبول عذر الغياب')+' · '+day
+        c.execute("INSERT INTO notifications(user_id,message,created_at) SELECT id,?,? FROM users WHERE employee_id=? AND company_id=? AND disabled=0",(message,core.now(),e['id'],e['company_id']))
         core.record(c,u,'absence_'+status,'employee',e['id'],day+': '+note);c.commit();return respond({'ok':True,'leave_deduction':fraction,'salary_deduction':round(rate*fraction,2)})
     if path=='/api/settlement/preview' and method=='GET':
         e=employee();last=core.normalize_date(qs.get('last_day',[core.TODAY().isoformat()])[0]);rate,basis=daily_rate(c,e,dt.date.fromisoformat(last),core);balance=leave(c,e,core,dt.date.fromisoformat(last))

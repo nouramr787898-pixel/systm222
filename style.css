@@ -249,3 +249,9 @@ html[dir="ltr"] .install-actions{direction:ltr}
 #logoutConfirm{width:min(360px,calc(100vw - 32px));color:var(--text)}
 #logoutConfirm h2{margin:0 0 16px;font-size:1.25rem}
 #logoutConfirm .actions{justify-content:flex-end}
+
+.push-banner{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 16px;padding:10px 16px;background:#e9f3ed;color:#00513a}
+.push-banner p{margin:0;text-align:center}
+#pushGuide{width:min(480px,calc(100vw - 32px));color:var(--text)}
+#pushGuide h2{margin-top:0}
+#pushStatus:empty{display:none}
