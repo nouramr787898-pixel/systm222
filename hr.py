@@ -146,6 +146,14 @@ def holiday(c,e,day):
     return bool(c.execute('SELECT 1 FROM holidays WHERE company_id=? AND start_date<=? AND end_date>=?',(e['company_id'],day,day)).fetchone())
 
 
+def annual_leave_days(c,e,start,end,fraction,core):
+    days=core.business_days(e,start,end,c,include_internal_rest=True)
+    if fraction!=1:
+        if not core.business_days(e,end,end,c):core.fail('آخر يوم جزئي يجب أن يكون يوم عمل')
+        days=days-1+fraction
+    return days
+
+
 def details(c,u,e,d,core):
     kind=d['type'];out={}
     for key in ('title','incident_description','parties','destination'):
@@ -385,11 +393,9 @@ def handle(h,c,u,path,method,core):
     if path=='/api/leave/preview' and method=='POST':
         d=h.input();e=core.user_allowed_emp(c,u,int(d.get('employee_id') or u['employee_id'] or 0))
         a=core.normalize_date(d.get('start_date'));b=core.normalize_date(d.get('end_date'))
-        days=core.business_days(e,a,b,c);fraction=float(d.get('last_day_fraction',1))
+        fraction=float(d.get('last_day_fraction',1))
         if fraction not in (.25,.5,.75,1):core.fail('كسر يوم غير صالح')
-        if fraction!=1:
-            if not core.business_days(e,b,b,c):core.fail('آخر يوم جزئي يجب أن يكون يوم عمل')
-            days=days-1+fraction
+        days=annual_leave_days(c,e,a,b,fraction,core)
         balance=leave(c,e,core)
         monthly_available=balance['monthly_available']
         return respond({'days':days,'monthly_available':monthly_available,'monthly_after_approval':round(min(monthly_available,max(0,balance['available']-days)),4),'available':balance['available'],'after_approval':round(balance['available']-days,4)})

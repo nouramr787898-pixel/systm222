@@ -398,17 +398,21 @@ def remaining_months(date_end,today):
  if d.day<today.day:months-=1
  return max(0,months)
 
-def business_days(e,start,end,c=None):
+def business_days(e,start,end,c=None,include_internal_rest=False):
  try:a=datetime.date.fromisoformat(start);b=datetime.date.fromisoformat(end)
  except Exception:fail('تاريخ غير صالح')
  if b<a:fail('تاريخ النهاية قبل البداية')
  if (b-a).days>365:fail('الفترة أكبر من سنة')
- valid={int(k) for k in (e['workweek'] or '').split(',') if k.strip().isdigit()}
- total=0
+ total=0;internal_rest=0
  for offset in range((b-a).days+1):
   day=a+datetime.timedelta(days=offset);historical=workforce.terms_at(c,e,day.isoformat()) if c is not None else e
   week={int(k) for k in historical['workweek'].split(',')}
-  if day.weekday() in week and (c is None or not hr.holiday(c,historical,day.isoformat())):total+=1
+  if c is not None and hr.holiday(c,historical,day.isoformat()):continue
+  if day.weekday() in week:
+   total+=1+internal_rest
+   internal_rest=0
+  elif include_internal_rest and total:
+   internal_rest+=1
  return total
 
 def leave(c,e):
@@ -933,11 +937,9 @@ class Handler(BaseHTTPRequestHandler):
      if not math.isfinite(amount) or not math.isfinite(inst):fail('مبلغ السلفة والقسط غير صحيحين')
     if typ in ('annual_leave','sick_leave','unpaid_leave','permission','delegation'):
      if not a or not b:fail('تاريخ البداية والنهاية مطلوبان')
-     days=business_days(e,a,b,c)
+     if typ!='annual_leave':days=business_days(e,a,b,c)
     if typ=='annual_leave':
-     if detail['last_day_fraction']!=1:
-      if business_days(e,b,b,c)!=1:fail('آخر يوم جزئي يجب أن يكون يوم عمل')
-      days=days-1+detail['last_day_fraction']
+     days=hr.annual_leave_days(c,e,a,b,detail['last_day_fraction'],sys.modules[__name__])
      bal=leave(c,e)
      if days<=0 or days>bal['available']:fail('عدد أيام الإجازة يتجاوز الرصيد المتاح')
     if typ=='advance':

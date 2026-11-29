@@ -136,6 +136,18 @@ class HRTests(unittest.TestCase):
         self.assertEqual(self.employee('leave/preview',{'employee_id':2,'start_date':'23/10/2026','end_date':'23/10/2026'})[1]['days'],0)
         self.assertEqual(self.employee('leave/preview',{'employee_id':2,'start_date':'30/10/2026','end_date':'30/10/2026'})[1]['days'],1)
 
+    def test_annual_leave_counts_interior_weekly_rest_excludes_official_holiday(self):
+        def preview(start,end):
+            return self.employee('leave/preview',{'start_date':start,'end_date':end})[1]['days']
+        self.assertEqual(preview('25/10/2026','29/10/2026'),5)
+        self.assertEqual(preview('25/10/2026','01/11/2026'),8)
+        self.assertEqual(preview('25/10/2026','30/10/2026'),5)
+        self.assertEqual(self.admin('holidays?company_id=1',{'name':'عطلة رسمية','start_date':'28/10/2026','end_date':'28/10/2026'})[0],200)
+        self.assertEqual(preview('25/10/2026','01/11/2026'),7)
+        rid=self.create('annual_leave',start_date='25/10/2026',end_date='01/11/2026')
+        with server.conn() as c:
+            self.assertEqual(c.execute('SELECT days FROM requests WHERE id=?',(rid,)).fetchone()[0],7)
+
     def test_site_assignment_and_cross_company_denial(self):
         code,sites=self.admin('sites?company_id=1',{'name':'موقع آخر','latitude':20,'longitude':20,'radius':100})
         self.assertEqual(code,200,sites)
