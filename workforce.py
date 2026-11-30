@@ -69,9 +69,14 @@ def zone(c,company):
     return ZoneInfo(row[0] if row else 'Asia/Riyadh')
 
 
-def overlap(c,eid,start,end,rid,core):
-    if c.execute("SELECT 1 FROM requests WHERE employee_id=? AND id!=? AND start_date<=? AND end_date>=? AND ((type IN ('annual_leave','sick_leave','unpaid_leave') AND status='approved') OR (type='delegation' AND status='accepted'))",(eid,rid,end,start)).fetchone():
+def overlap(c,eid,start,end,rid,core,actor=None):
+    conflict=c.execute("SELECT id,company_id,type,start_date,end_date FROM requests WHERE employee_id=? AND id!=? AND start_date<=? AND end_date>=? AND ((type IN ('annual_leave','sick_leave','unpaid_leave') AND status='approved') OR (type='delegation' AND status='accepted')) ORDER BY id LIMIT 1",(eid,rid,end,start)).fetchone()
+    if conflict:
+        company=c.execute('SELECT company_id FROM requests WHERE id=?',(rid,)).fetchone()
+        if company and company[0]==conflict['company_id'] and (conflict['type']!='sick_leave' or (actor and actor['role']=='admin')):
+            core.fail(f"توجد إجازة أو انتداب معتمد متداخل · EH-{conflict['id']:06d} · {conflict['start_date']} إلى {conflict['end_date']}")
         core.fail('توجد إجازة أو انتداب معتمد متداخل')
+
 
 
 def salary_basis_at(c,company,day):

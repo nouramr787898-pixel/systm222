@@ -255,3 +255,26 @@ html[dir="ltr"] .install-actions{direction:ltr}
 #pushGuide{width:min(480px,calc(100vw - 32px));color:var(--text)}
 #pushGuide h2{margin-top:0}
 #pushStatus:empty{display:none}
+
+.leave-day-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(116px,1fr));gap:6px;list-style:none;padding:0}
+.leave-day-grid li{display:grid;padding:6px 8px;border-radius:6px;background:#f1f4f3}
+.leave-day-grid .charged{background:#e1f1e7;color:#00513a}
+#requestCameraPreview img{max-width:140px;max-height:120px;object-fit:contain;margin:4px}
+.report-brand{display:flex;align-items:center;gap:16px;margin-bottom:14px}
+.report-brand img{width:min(168px,35%);object-fit:contain}
+.report-brand h3,.report-brand p{margin:4px 0}
+.portal-print-sheet{display:none}
+.portal-company{font-weight:700;color:var(--green)}
+@media print{
+ body:has(.portal-print-sheet)>:not(.portal-print-sheet){display:none!important}
+ .portal-print-sheet{display:block;color:#111;background:#fff}
+}
+
+@media(max-width:640px){
+ .request-records table,.request-records tbody{display:block;min-width:0;width:100%}
+ .request-records thead{display:none}
+ .request-records tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px;border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:10px}
+ .request-records td{display:block;padding:3px;border:0;white-space:normal;overflow-wrap:anywhere}
+ .request-records td::before{content:attr(data-label);display:block;color:var(--muted);font-size:.8em}
+ .request-records td:nth-child(5){grid-column:1/-1}
+}

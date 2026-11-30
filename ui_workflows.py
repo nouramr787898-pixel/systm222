@@ -49,7 +49,7 @@ def action_items(c,u,core):
         if profile=='payroll' and row['type']!='advance':continue
         if u['role']=='manager' and progress['next_role'] not in ('manager','manager_or_admin'):continue
         if u['role']=='admin' and progress['next_role'] in ('manager','employee'):continue
-        result.append({'progress':progress,'id':row['id'],'employee_id':row['employee_id'],'employee_name':row['employee_name'],'employee_no':row['employee_no'],'type':row['type'],'status':row['status'],'created_at':row['created_at'],'message':row['employee_name']+' طلب '+TYPE_NAMES.get(row['type'],'طلب')})
+        result.append({'progress':progress,'id':row['id'],'company_id':row['company_id'],'employee_id':row['employee_id'],'employee_name':row['employee_name'],'employee_no':row['employee_no'],'type':row['type'],'status':row['status'],'created_at':row['created_at'],'message':row['employee_name']+' طلب '+TYPE_NAMES.get(row['type'],'طلب')})
     return result
 
 
@@ -89,6 +89,54 @@ def handle(h,c,u,path,method,core):
     from urllib.parse import parse_qs,urlparse
     q=parse_qs(urlparse(h.path).query)
     def reply(data,status=200):h.write(data,status);return True
+    if path=='/api/team-leave' and method=='GET':
+        if permissions.profile(c,u) not in ('owner','hr','manager'):core.fail('غير مصرح',403)
+        start=core.normalize_date(q.get('from',[''])[0]);end=core.normalize_date(q.get('to',[''])[0])
+        if not start or not end or end<start:core.fail('حدد فترة صحيحة')
+        company_id=int(q.get('company_id',[u['company_id'] or 0])[0])
+        permissions.company(c,u,company_id,core)
+        rows=[]
+        for e in core.visible_employees(c,u):
+            if e['company_id']!=company_id or e['archived']:continue
+            rows.extend({'employee_name':e['name'],**dict(row)} for row in c.execute("""SELECT start_date,end_date FROM requests
+                WHERE employee_id=? AND company_id=? AND start_date<=? AND end_date>=? AND
+                ((status='approved' AND type IN ('annual_leave','sick_leave','unpaid_leave'))
+                  OR (status='accepted' AND type='delegation')) ORDER BY start_date""",(e['id'],company_id,end,start)))
+        return reply(rows)
+    if path=='/api/month-review' and method=='GET':
+        if permissions.profile(c,u) not in ('owner','hr'):core.fail('مراجعة الشهر للإدارة',403)
+        raw=q.get('month',[''])[0]
+        if not re.fullmatch(r'[0-9]{4}-(0[1-9]|1[0-2])',raw) or raw.startswith('0000'):core.fail('اختر شهرًا صالحًا')
+        first,last=core.payroll.bounds(raw)
+        company_id=int(q.get('company_id',[0])[0])
+        permissions.company(c,u,company_id,core)
+        rows=[]
+        for employee_row in core.visible_employees(c,u):
+            if employee_row['company_id']!=company_id:continue
+            eid=employee_row['id']
+            e=c.execute('SELECT * FROM employees WHERE id=?',(eid,)).fetchone()
+            calendar=attendance_calendar(c,e,str(first),str(last),core)
+            absences={r['day']:r for r in c.execute('SELECT day,status,salary_deduction FROM absences WHERE employee_id=? AND day BETWEEN ? AND ?',(eid,str(first),str(last)))}
+            sick=list(c.execute("SELECT id,start_date,end_date,status FROM requests WHERE employee_id=? AND company_id=? AND type='sick_leave' AND status IN ('new','review','approved') AND start_date<=? AND end_date>=?",(eid,company_id,str(last),str(first))))
+            for day in calendar:
+                iso=day['day'];medical=[r for r in sick if r['start_date']<=iso<=r['end_date']]
+                absent=absences.get(iso)
+                if day['status'] not in ('absent','approved_absence','incomplete') and not (day['check_in'] and not day['check_out'] and iso<core.TODAY().isoformat()) and not medical:continue
+                charge=absent['salary_deduction'] if absent and absent['status']=='approved' else 0
+                rows.append({**day,'employee_name':e['name'],'missing_checkout':bool(day['check_in'] and not day['check_out'] and iso<core.TODAY().isoformat()),'medical':[dict(r) for r in medical],
+                    'absence_charge':charge if permissions.profile(c,u)=='owner' else None})
+        return reply(rows)
+    if path=='/api/notification-delivery' and method=='GET':
+        if permissions.profile(c,u)!='owner':core.fail('سجل الإرسال للإدارة العامة فقط',403)
+        rid=int(q.get('request_id',[0])[0])
+        request=c.execute('SELECT * FROM requests WHERE id=?',(rid,)).fetchone()
+        if not request:core.fail('الطلب غير موجود',404)
+        core.request_access(c,u,request)
+        rows=[]
+        for n in c.execute("SELECT n.id,n.created_at,n.read_at,u.display_name,u.username FROM notifications n JOIN users u ON u.id=n.user_id WHERE n.request_id=? ORDER BY n.id DESC",(rid,)):
+            delivery=[dict(r) for r in c.execute("SELECT 'web' channel,status FROM web_push_outbox WHERE notification_id=? UNION ALL SELECT 'mobile',status FROM push_outbox WHERE notification_id=?",(n['id'],n['id']))]
+            rows.append({**dict(n),'delivery':delivery})
+        return reply(rows)
     if path=='/api/leave/evidence' and method=='GET':
         eid=int(q.get('employee_id',[u['employee_id'] or 0])[0]);e=core.user_allowed_emp(c,u,eid)
         if u['role']=='manager' and eid!=u['employee_id']:core.fail('تفاصيل الرصيد للموظف والإدارة',403)
@@ -96,7 +144,20 @@ def handle(h,c,u,path,method,core):
         annual=[dict(r) for r in c.execute("SELECT id,start_date,end_date,days,status FROM requests WHERE employee_id=? AND contract_id IS ? AND type='annual_leave' AND status='approved' ORDER BY id",(eid,cid))]
         absences=[dict(r) for r in c.execute("SELECT id,day,leave_days FROM absences WHERE employee_id=? AND contract_id IS ? AND status='approved' ORDER BY day",(eid,cid))]
         settlements=[dict(r) for r in c.execute('SELECT id,days FROM settlements WHERE employee_id=? AND contract_id IS ? ORDER BY id',(eid,cid))]
-        return reply({'balance':balance,'opening_recorded':e['carryover'],'opening_provenance':'قيمة افتتاحية مسجلة؛ لا يثبت النظام مصدرًا أقدم غير موثق','approved_leave':annual,'approved_absences':absences,'settlements':settlements,'automatic_changes':False})
+        movements=[{'kind':'opening','date':None,'delta':e['carryover']}]
+        movements.extend({'kind':'accrual','date':r['date'],'delta':r['days']} for r in balance['monthly_history'])
+        movements.extend({'kind':'annual','date':r['decided_at'] or r['created_at'],'delta':-r['days'],'request_id':r['id']} for r in c.execute("""SELECT r.id,r.days,r.created_at,
+            (SELECT MAX(decided_at) FROM request_decisions WHERE request_id=r.id AND status='approved') decided_at
+            FROM requests r WHERE employee_id=? AND contract_id IS ? AND type='annual_leave' AND status='approved'""",(eid,cid)))
+        movements.extend({'kind':'absence','date':r['decided_at'] or r['day'],'delta':-r['leave_days']} for r in c.execute("SELECT day,decided_at,leave_days FROM absences WHERE employee_id=? AND contract_id IS ? AND status='approved'",(eid,cid)))
+        movements.extend({'kind':'settlement','date':r['created_at'],'delta':-r['days'],'request_id':r['request_id']} for r in c.execute('SELECT created_at,days,request_id FROM settlements WHERE employee_id=? AND contract_id IS ?',(eid,cid)))
+        movements.sort(key=lambda row:row['date'] or '')
+        running=0
+        for row in movements:
+            row['before']=running
+            running=round(running+row['delta'],4)
+            row['after']=running
+        return reply({'balance':balance,'movements':movements,'opening_recorded':e['carryover'],'opening_provenance':'قيمة افتتاحية مسجلة؛ لا يثبت النظام مصدرًا أقدم غير موثق','approved_leave':annual,'approved_absences':absences,'settlements':settlements,'automatic_changes':False})
     if path=='/api/data-quality' and method=='GET':
         if permissions.profile(c,u) not in ('owner','hr','auditor'):core.fail('مركز جودة البيانات للإدارة والمراجع فقط',403)
         issues=[]
@@ -104,6 +165,8 @@ def handle(h,c,u,path,method,core):
             def add(code,message):issues.append({'employee_id':e['id'],'employee_name':e['name'],'employee_no':e['employee_no'],'company_id':e['company_id'],'code':code,'message':message})
             for key,label in [('contract_start','بداية العقد'),('contract_end','نهاية العقد'),('department','القسم'),('manager_id','المشرف المباشر')]:
                 if not e.get(key):add('missing_'+key,'بيان غير مسجل: '+label)
+            if not e.get('schedule_id'):add('no_named_schedule','يعتمد على جدول الموظف الخاص؛ لا يوجد جدول دوام مسمّى')
+            if e.get('contract_end') and e['contract_end']<core.TODAY().isoformat():add('expired_contract','انتهى العقد المسجل')
             if e.get('contract_start') and e.get('contract_end') and e['contract_end']<e['contract_start']:add('contract_order','نهاية العقد تسبق بدايته')
             if e.get('manager_id') and not c.execute('SELECT 1 FROM employees WHERE id=? AND company_id=? AND archived=0',(e['manager_id'],e['company_id'])).fetchone():add('invalid_manager','المشرف غير نشط أو يتبع شركة أخرى')
             balance=core.leave(c,c.execute('SELECT * FROM employees WHERE id=?',(e['id'],)).fetchone())

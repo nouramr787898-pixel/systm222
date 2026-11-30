@@ -146,13 +146,15 @@ def holiday(c,e,day):
     return bool(c.execute('SELECT 1 FROM holidays WHERE company_id=? AND start_date<=? AND end_date>=?',(e['company_id'],day,day)).fetchone())
 
 
-def annual_leave_days(c,e,start,end,fraction,core):
-    days=core.business_days(e,start,end,c,include_internal_rest=True)
+def annual_leave_breakdown(c,e,start,end,fraction,core):
+    calendar_days=core.request_days(e,start,end,c)
+    work=[i for i,day in enumerate(calendar_days) if day['kind']=='work']
+    for i,day in enumerate(calendar_days):
+        day['deducted']=int(bool(work and work[0]<=i<=work[-1] and day['kind']!='holiday'))
     if fraction!=1:
-        if not core.business_days(e,end,end,c):core.fail('آخر يوم جزئي يجب أن يكون يوم عمل')
-        days=days-1+fraction
-    return days
-
+        if calendar_days[-1]['kind']!='work':core.fail('آخر يوم جزئي يجب أن يكون يوم عمل')
+        calendar_days[-1]['deducted']=fraction
+    return calendar_days
 
 def details(c,u,e,d,core):
     kind=d['type'];out={}
@@ -348,6 +350,11 @@ def handle(h,c,u,path,method,core):
     if path=='/api/notifications' and method=='GET':
         return respond([dict(r) for r in c.execute('SELECT n.*,e.name employee_name,e.employee_no,r.type request_type FROM notifications n LEFT JOIN requests r ON r.id=n.request_id LEFT JOIN employees e ON e.id=r.employee_id WHERE n.user_id=? ORDER BY n.id DESC LIMIT 100',(u['id'],))])
     if path=='/api/notifications/read' and method=='POST':
+        notification_id=h.input().get('notification_id')
+        if notification_id is not None:
+            c.execute('UPDATE notifications SET read_at=COALESCE(read_at,?) WHERE user_id=? AND id=?',(core.now(),u['id'],notification_id))
+            c.commit()
+            return respond({'ok':True})
         c.execute('UPDATE notifications SET read_at=? WHERE user_id=?',(core.now(),u['id']));core.record(c,u,'notifications_read','user',u['id']);c.commit();return respond({'ok':True})
     if path=='/api/policy':
         admin();co=int(qs.get('company_id',[0])[0])
@@ -395,10 +402,18 @@ def handle(h,c,u,path,method,core):
         a=core.normalize_date(d.get('start_date'));b=core.normalize_date(d.get('end_date'))
         fraction=float(d.get('last_day_fraction',1))
         if fraction not in (.25,.5,.75,1):core.fail('كسر يوم غير صالح')
-        days=annual_leave_days(c,e,a,b,fraction,core)
+        breakdown=annual_leave_breakdown(c,e,a,b,fraction,core)
+        days=sum(day['deducted'] for day in breakdown)
+        return_day=dt.date.fromisoformat(b)
+        for offset in range(1,32):
+            candidate=(return_day+dt.timedelta(days=offset)).isoformat()
+            if core.business_days(e,candidate,candidate,c):
+                return_day=candidate
+                break
+        else:return_day=None
         balance=leave(c,e,core)
         monthly_available=balance['monthly_available']
-        return respond({'days':days,'monthly_available':monthly_available,'monthly_after_approval':round(min(monthly_available,max(0,balance['available']-days)),4),'available':balance['available'],'after_approval':round(balance['available']-days,4)})
+        return respond({'days':days,'breakdown':breakdown,'return_date':return_day,'monthly_available':monthly_available,'monthly_after_approval':round(min(monthly_available,max(0,balance['available']-days)),4),'available':balance['available'],'after_approval':round(balance['available']-days,4)})
     if path=='/api/contracts' and method=='GET':
         e=employee();return respond([dict(r) for r in c.execute('SELECT * FROM contracts WHERE employee_id=? ORDER BY id',(e['id'],))])
     if path=='/api/contracts/correct-dates' and method=='POST':

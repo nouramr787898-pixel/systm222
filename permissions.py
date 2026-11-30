@@ -24,11 +24,12 @@ def guard(h,c,u,path,method,core):
     role=profile(c,u)
     if path=='/api/employee-advances' and method=='GET' and role in ('owner','payroll','auditor','manager','employee'):return
     if path in ('/api/mobile/devices','/api/mobile/devices/remove') and method=='POST':return
+    if path=='/api/web-push/preferences' and method in ('GET','POST'):return
     if path=='/api/assistant' and method in ('GET','POST'):return
     if role=='hr' and (path in ('/api/company-numbering','/api/branch-preview','/api/branch-sites','/api/employee-login','/api/company-people','/api/asset-receipts','/api/supervisor-tasks') or (path.startswith('/api/candidates/') and path.endswith(('/cv','/rank','/probation'))) or (path.startswith('/api/vacancies/') and path.endswith('/publish'))):return
     if role in ('owner','manager','employee'):return
     if role=='hr' and path in ('/api/supervisor-candidates','/api/supervisor-accounts','/api/action-items','/api/attendance-calendar'):return
-    if path in ('/api/action-items','/api/data-quality','/api/request-progress') and method=='GET':return
+    if path in ('/api/action-items','/api/data-quality','/api/request-progress','/api/month-review','/api/team-leave','/api/notification-delivery') and method=='GET':return
     if path.startswith('/api/attachments/') and method=='GET':return # request_access checks company, role and sensitive request type
     if path in ('/api/me','/api/logout') or path.startswith('/api/security/'):return
     if role=='auditor':

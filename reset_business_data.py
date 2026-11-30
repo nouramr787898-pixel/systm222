@@ -18,6 +18,7 @@ import production_db
 import server
 
 CLEAR_TABLES=(
+    'request_submissions','web_notification_preferences','web_notification_reminders',
     'web_push_outbox','web_push_devices','web_push_attendance_notices','push_outbox','push_devices',
     'employee_probations','supervisor_tasks','leave_accrual_cutover',
     'approval_delegations','company_policy_terms','import_previews','candidates','vacancies','appraisals','training_records',

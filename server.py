@@ -134,6 +134,7 @@ def init(seeder=None,allow_create=False):
  hr.migrate(c)
  import mobile_push
  mobile_push.migrate(c)
+ c.execute("CREATE TABLE IF NOT EXISTS request_submissions(user_id INTEGER NOT NULL REFERENCES users(id),key TEXT NOT NULL,digest TEXT NOT NULL,request_id INTEGER NOT NULL REFERENCES requests(id),PRIMARY KEY(user_id,key))")
  web_push.migrate(c)
  workforce.migrate(c);security.migrate(c);payroll.migrate(c);talent.migrate(c);directory_tools.migrate(c);permissions.migrate(c);requested_batch.migrate(c);delivery_updates.migrate(c);requested_batch.capture_leave_cutover(c,sys.modules[__name__])
  c.commit();c.close()
@@ -405,19 +406,22 @@ def request_date_range(start,end):
  if (b-a).days>365:fail('الفترة أكبر من سنة')
  return a,b
 
-def business_days(e,start,end,c=None,include_internal_rest=False):
+def request_days(e,start,end,c=None):
  a,b=request_date_range(start,end)
- total=0;internal_rest=0
+ days=[]
  for offset in range((b-a).days+1):
-  day=a+datetime.timedelta(days=offset);historical=workforce.terms_at(c,e,day.isoformat()) if c is not None else e
+  day=a+datetime.timedelta(days=offset);iso=day.isoformat()
+  historical=workforce.terms_at(c,e,iso) if c is not None else e
   week={int(k) for k in historical['workweek'].split(',')}
-  if c is not None and hr.holiday(c,historical,day.isoformat()):continue
-  if day.weekday() in week:
-   total+=1+internal_rest
-   internal_rest=0
-  elif include_internal_rest and total:
-   internal_rest+=1
- return total
+  kind='holiday' if c is not None and hr.holiday(c,historical,iso) else 'work' if day.weekday() in week else 'rest'
+  days.append({'date':iso,'kind':kind})
+ return days
+
+def business_days(e,start,end,c=None,include_internal_rest=False):
+ days=request_days(e,start,end,c)
+ work=[i for i,day in enumerate(days) if day['kind']=='work']
+ if not include_internal_rest or not work:return len(work)
+ return sum(day['kind']!='holiday' for day in days[work[0]:work[-1]+1])
 
 def leave(c,e):
  return hr.leave(c,e,sys.modules[__name__])
@@ -610,7 +614,7 @@ class Handler(BaseHTTPRequestHandler):
   if method=='GET' and path=='/hr-ui.js':return self.write((BASE/'hr-ui.js').read_bytes(),ctype='text/javascript')
   if method=='GET' and path=='/ux-controls.js':return self.write((BASE/'ux-controls.js').read_bytes(),ctype='text/javascript')
   if method=='GET' and path=='/intro.js':return self.write((BASE/'intro.js').read_bytes(),ctype='text/javascript')
-  if method=='GET' and path in ('/web-push.js','/web-push-worker.js'):return self.write((BASE/path.lstrip('/')).read_bytes(),ctype='text/javascript')
+  if method=='GET' and path in ('/web-push.js','/web-push-worker.js','/portal-improvements.js'):return self.write((BASE/path.lstrip('/')).read_bytes(),ctype='text/javascript')
   if method=='GET' and path=='/app.js':return self.write((BASE/'app.js').read_bytes(),ctype='text/javascript')
   if method=='GET' and path=='/manifest.webmanifest':return self.write((BASE/'manifest.webmanifest').read_bytes(),ctype='application/manifest+json')
   if method=='GET' and path in ('/ehkam-app-192.png','/ehkam-app-512.png','/ehkam-logo-transparent.png','/favicon.ico','/favicon.png','/apple-touch-icon.png','/ehkam-icon.png','/ehkam-intro-icon.png','/ehkam-logo-full.png'):
@@ -921,7 +925,16 @@ class Handler(BaseHTTPRequestHandler):
       for key in ('details','notes','decision_note'):row.pop(key,None)
     return self.write(rows)
    if path=='/api/requests' and method=='POST':
-    d=self.input();c.execute('BEGIN IMMEDIATE');eid=int(d.get('employee_id',u['employee_id'] or 0));e=user_allowed_emp(c,u,eid)
+    d=self.input();c.execute('BEGIN IMMEDIATE')
+    key=d.get('submission_key');digest=None
+    if key is not None:
+     if not isinstance(key,str) or not re.fullmatch(r'[a-f0-9-]{36}',key):fail('معرف الإرسال غير صالح')
+     digest=hashlib.sha256(json.dumps(d,sort_keys=True).encode()).hexdigest()
+     prior=c.execute('SELECT digest,request_id FROM request_submissions WHERE user_id=? AND key=?',(u['id'],key)).fetchone()
+     if prior:
+      if prior['digest']!=digest:fail('تم تسجيل المحاولة السابقة. افتح طلبًا جديدًا لتغيير البيانات',409)
+      return self.write({'id':prior['request_id'],'number':f"EH-{prior['request_id']:06d}"},201)
+    eid=int(d.get('employee_id',u['employee_id'] or 0));e=user_allowed_emp(c,u,eid)
     if u['role']=='manager' and d.get('type') not in ('delegation','hr_contact'):fail('المشرف ينشئ الانتداب أو مراسلته الشخصية للموارد البشرية فقط',403)
     if u['role']=='employee' and eid!=u['employee_id']:fail('غير مصرح',403)
     if u['role']!='manager' and d.get('type')=='delegation':fail('الانتداب يبدأ من المشرف فقط',403)
@@ -945,9 +958,10 @@ class Handler(BaseHTTPRequestHandler):
       first,last=request_date_range(a,b);days=(last-first).days+1
      elif typ!='annual_leave':days=business_days(e,a,b,c)
     if typ=='annual_leave':
-     days=hr.annual_leave_days(c,e,a,b,detail['last_day_fraction'],sys.modules[__name__])
+     days=sum(day['deducted'] for day in hr.annual_leave_breakdown(c,e,a,b,detail['last_day_fraction'],sys.modules[__name__]))
      bal=leave(c,e)
-     if days<=0 or days>bal['available']:fail('عدد أيام الإجازة يتجاوز الرصيد المتاح')
+     if days<=0:fail('الفترة المختارة لا تحتوي أيامًا تُخصم من الرصيد')
+     if days>bal['available']:fail(f"الرصيد غير كافٍ: المطلوب {days:g} يوم، والمتاح {bal['available']:g} يوم")
     if typ=='advance':
      limit=round(salary(e)*.35*remaining_months(hr.employment_end(c,e),TODAY()),2)
      if amount<=0 or amount>limit:fail('طلب السلفة يتجاوز الحد المستحق: '+str(limit)+' ريال')
@@ -963,6 +977,7 @@ class Handler(BaseHTTPRequestHandler):
     c.execute('UPDATE requests SET details=?,contract_id=? WHERE id=?',(json.dumps(detail,ensure_ascii=False),hr.ensure_contract(c,e),cur.lastrowid))
     hr.notify(c,c.execute('SELECT * FROM requests WHERE id=?',(cur.lastrowid,)).fetchone(),sys.modules[__name__],'تم تسجيل طلب جديد',u)
     for name,mime,content in attachments:c.execute('INSERT INTO request_attachments(request_id,name,mime,content) VALUES(?,?,?,?)',(cur.lastrowid,name,mime,content))
+    if key is not None:c.execute('INSERT INTO request_submissions VALUES(?,?,?,?)',(u['id'],key,digest,cur.lastrowid))
     record(c,u,'create','request',cur.lastrowid,typ);c.commit();return self.write({'id':cur.lastrowid,'number':f'EH-{cur.lastrowid:06d}'},201)
    if re.fullmatch(r'/api/requests/[0-9]+',path) and method=='POST':
     rid=int(path.rsplit('/',1)[1]);d=self.input();c.execute('BEGIN IMMEDIATE');r=c.execute('SELECT * FROM requests WHERE id=?',(rid,)).fetchone()
@@ -997,10 +1012,11 @@ class Handler(BaseHTTPRequestHandler):
     if r['type']=='termination':
      last=json.loads(r['details']).get('last_work_day')
      if last:payroll.assert_open(c,e['id'],last,e['contract_end'] or '9999-12-31',sys.modules[__name__])
-    if (action=='approved' and r['type'] in ('annual_leave','unpaid_leave')) or (action=='accepted' and r['type']=='delegation'):workforce.overlap(c,e['id'],r['start_date'],r['end_date'],rid,sys.modules[__name__])
+    if (action=='approved' and r['type'] in ('annual_leave','unpaid_leave')) or (action=='accepted' and r['type']=='delegation'):workforce.overlap(c,e['id'],r['start_date'],r['end_date'],rid,sys.modules[__name__],u)
     if action=='approved' and r['type']=='annual_leave':
      if c.execute("SELECT 1 FROM requests WHERE employee_id=? AND id!=? AND status='approved' AND type IN ('annual_leave','sick_leave','unpaid_leave') AND start_date<=? AND end_date>=?",(e['id'],rid,r['end_date'],r['start_date'])).fetchone():fail('توجد إجازة معتمدة متداخلة')
-     if r['days']>leave(c,e)['available']:fail('الرصيد غير كافٍ عند الاعتماد')
+     available=leave(c,e)['available']
+     if r['days']>available:fail(f"الرصيد غير كافٍ: المطلوب {r['days']:g} يوم، والمتاح {available:g} يوم")
     if action=='approved' and r['type']=='sick_leave':
      first,last=request_date_range(r['start_date'],r['end_date'])
      c.execute('UPDATE requests SET days=? WHERE id=?',((last-first).days+1,rid))

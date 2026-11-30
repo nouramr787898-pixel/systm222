@@ -15,6 +15,16 @@ class RequestedWorkflowsTests(unittest.TestCase):
     request=fixture.WorkflowTests.request
     file=fixture.WorkflowTests.file
 
+    def test_request_submission_retry_returns_the_same_record(self):
+        body={'employee_id':2,'type':'open','notes':'طلب للاختبار',
+              'submission_key':'00000000-0000-4000-8000-000000000123'}
+        first=self.employee('requests',body)
+        self.assertEqual(first[0],201,first)
+        self.assertEqual(self.employee('requests',body),first)
+        self.assertEqual(self.employee('requests',{**body,'notes':'مختلف'})[0],409)
+        rows=self.employee('requests')[1]
+        self.assertEqual([row['id'] for row in rows],[first[1]['id']])
+
     def test_pending_feed_removes_resolved_requests_and_deduplicates_comments(self):
         rid=self.create('annual_leave',start_date='2026-11-02',end_date='2026-11-02')
         self.assertEqual([r['id'] for r in self.admin('action-items')[1]],[rid])

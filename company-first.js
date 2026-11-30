@@ -1,5 +1,22 @@
 /* Shared company-first employee selection. Never expands the server-visible roster. */
 const companyPageChoices=new Map();
+const companyChoiceGet=companyPageChoices.get.bind(companyPageChoices);
+const companyChoiceSet=companyPageChoices.set.bind(companyPageChoices);
+const companyChoiceDelete=companyPageChoices.delete.bind(companyPageChoices);
+function companyPreferenceKey(page){return 'ehkam.company.'+me?.id+'.'+page}
+companyPageChoices.get=function(page){
+ const value=companyChoiceGet(page);
+ if(value!==undefined||!me)return value;
+ try{return localStorage.getItem(companyPreferenceKey(page))||undefined}catch{return undefined}
+};
+companyPageChoices.set=function(page,id){
+ if(me)try{localStorage.setItem(companyPreferenceKey(page),String(id))}catch{}
+ return companyChoiceSet(page,id);
+};
+companyPageChoices.delete=function(page){
+ if(me)try{localStorage.removeItem(companyPreferenceKey(page))}catch{}
+ return companyChoiceDelete(page);
+};
 const companyOptionMeta=new WeakMap();
 const employeeSelectorNames=new Set(['employee_id','manager_id','source_manager_id','target_manager_id','reviewer_id','user_id']);
 function visibleCompanyOptions(includeArchived=false){

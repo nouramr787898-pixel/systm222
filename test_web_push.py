@@ -93,6 +93,19 @@ class WebPushTests(unittest.TestCase):
             self.assertEqual(self.deliver(c, sent), 1)
             self.assertEqual(sent[0][1]['body'], web_push.NOTICE)
 
+    def test_request_preference_keeps_history_but_suppresses_push(self):
+        token=self.mobile()
+        self.register(token)
+        preferences={'requests':False,'attendance':True,'digest':False,'quiet_start':None,'quiet_end':None}
+        self.assertEqual(self.call('web-push/preferences',preferences,token)[0],200)
+        self.assertEqual(self.call('web-push/preferences',token=token)[1]['requests'],0)
+        status,response=self.employee('requests',{'employee_id':2,'type':'open','notes':'اختبار التفضيلات'})
+        self.assertEqual(status,201)
+        with server.conn() as c:
+            self.assertEqual(self.deliver(c,[]),0)
+            self.assertEqual(c.execute("SELECT count(*) FROM web_push_outbox WHERE status='cancelled'").fetchone()[0],1)
+            self.assertGreater(c.execute('SELECT count(*) FROM notifications WHERE request_id=?',(response['id'],)).fetchone()[0],0)
+
     def test_test_delivery_only_reaches_requesting_device(self):
         one, two = self.mobile(), self.mobile()
         first = self.register(one)
