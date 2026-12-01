@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 
 import hr
 import security
+import workforce_extension
 import workforce
 
 NOTICE = 'ما تسجّلت بصمة حضور بعد نهاية دوامك. راجع سجل الحضور.'
@@ -242,7 +243,7 @@ def notification_preference(c,row):
     message=row['message']
     if message.startswith('هذي رسالة تجريبية'):return 'send'
     request_notice=bool(row['request_id']) or message.startswith('عندك ')
-    attendance_notice=message.startswith(('تم تسجيل الحضور','تم تسجيل الانصراف','تم اعتماد الغياب','تم قبول عذر الغياب',NOTICE))
+    attendance_notice=message.startswith(('تم تسجيل الحضور','تم تسجيل الانصراف','تم اعتماد الغياب','تم قبول عذر الغياب','يوجد بصمة ',NOTICE))
     if (request_notice and not pref['requests']) or (attendance_notice and not pref['attendance']):return 'cancel'
     if row['request_type'] in ('sick_leave','punch_fix'):return 'send'
     if pref['digest'] and row['recipient_role'] in ('manager','admin') and message.startswith('تم تسجيل طلب جديد'):return 'cancel'
@@ -335,6 +336,9 @@ def start_background(connect, core):
                         next_attendance_scan = time.monotonic() + 60
                         attendance_notices(c, core)
                         reminder_notices(c, core)
+                        with c:
+                            c.execute("BEGIN IMMEDIATE")
+                            workforce_extension.reminder_pass(c, core, dt.datetime.now(dt.timezone.utc))
                     deliver(c, core=core)
             except Exception:
                 print('WEB PUSH: worker check failed', flush=True)

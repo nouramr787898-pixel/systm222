@@ -270,6 +270,13 @@ class WorkflowTests(unittest.TestCase):
         for point in bad:self.assertEqual(self.employee('attendance',point)[0],400)
         self.assertIsNone(self.employee('attendance')[1][0]['check_out'])
         with server.conn() as c:c.execute("UPDATE attendance SET check_in_at=?",((server.datetime.datetime.now(server.datetime.timezone.utc)-server.datetime.timedelta(minutes=2)).isoformat(),))
+        day=self.employee('attendance-state')[1]['day']
+        self.assertEqual(self.employee('attendance',{**good,'action':'check_out'})[0],409)
+        code,task=self.manager('supervisor-tasks',{'employee_id':2,'title':'مهمة اختبار','work_day':day})
+        self.assertEqual(code,201,task)
+        task_url=f"supervisor-tasks/{task['id']}"
+        self.assertEqual(self.employee(task_url,{'action':'submit'})[0],200)
+        self.assertEqual(self.manager(task_url,{'action':'approve'})[0],200)
         self.assertEqual(self.employee('attendance',good)[1]['action'],'check_out')
         self.assertEqual(self.employee('attendance',good)[0],400)
         self.assertEqual(self.employee('attendance')[1][0]['source'],'gps_geofence')

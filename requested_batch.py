@@ -38,9 +38,21 @@ def next_number(c,company):
         number=f'EH-{n:04d}'
         if not c.execute('SELECT 1 FROM employees WHERE employee_no=?',(number,)).fetchone():return number
 
+def checkout_issue(c,eid,day):
+    rows=c.execute('SELECT title,status FROM supervisor_tasks WHERE employee_id=? AND work_day=?',(eid,day)).fetchall()
+    if not rows:return 'لا يمكن تسجيل الانصراف قبل تكليف واعتماد مهمة ليوم الدوام'
+    pending=[r['title'] for r in rows if r['status']!='approved']
+    return 'بانتظار اعتماد المشرف لإنجاز المهمة: '+'، '.join(pending) if pending else None
+
+
 def checkout_guard(c,eid,day,core):
-    rows=c.execute("SELECT title FROM supervisor_tasks WHERE employee_id=? AND work_day=? AND status!='approved'",(eid,day)).fetchall()
-    if rows:core.fail('بانتظار اعتماد المشرف لإنجاز المهمة: '+'، '.join(r[0] for r in rows),409)
+    issue=checkout_issue(c,eid,day)
+    if issue:core.fail(issue,409)
+
+
+def task_notice(c,ids,message,core):
+    c.executemany('INSERT INTO notifications(user_id,message,created_at) VALUES(?,?,?)',[(uid,message,core.now()) for uid in ids])
+
 
 def probation_sync(c,core):
     for r in c.execute('SELECT a.*,e.archived,e.status employee_status FROM candidates a JOIN employees e ON e.id=a.probation_employee_id WHERE a.probation_start IS NOT NULL AND a.probation_confirmed_at IS NULL').fetchall():
@@ -156,25 +168,32 @@ def handle(h,c,u,path,method,core):
         c.execute('UPDATE employee_assets SET receipt_status=?,receipt_at=? WHERE id=?',(d['status'],core.now(),a['id']));core.record(c,u,'asset_receipt_'+d['status'],'employee',a['employee_id'],{'asset_id':a['id']});c.commit();return reply({'ok':True})
     if path=='/api/supervisor-tasks':
         if method=='POST':
-            if u['role']!='manager':core.fail('إنشاء المهمة للمشرف فقط',403)
+            if u['role'] not in ('manager','admin'):core.fail('إنشاء المهمة للمشرف أو الإدارة فقط',403)
             c.execute('BEGIN IMMEDIATE')
             d=h.input();e=core.user_allowed_emp(c,u,int(d['employee_id']));day=core.normalize_date(d.get('work_day'));title=str(d.get('title','')).strip()
-            if e['manager_id']!=u['employee_id'] or e['id']==u['employee_id'] or e['archived']:core.fail('المهمة لموظف تابع للمشرف مباشرة',403)
+            if (u['role']=='manager' and e['manager_id']!=u['employee_id']) or e['id']==u['employee_id'] or e['archived']:core.fail('المهمة لموظف تابع للمشرف مباشرة',403)
             if not day or day<core.TODAY().isoformat() or not title or len(title)>2000:core.fail('حدد اليوم والعنوان، دون تاريخ سابق')
             if c.execute('SELECT 1 FROM attendance WHERE employee_id=? AND day=? AND check_out IS NOT NULL',(e['id'],day)).fetchone():core.fail('سجل الموظف انصرافه بالفعل',409)
             terms=core.workforce.terms_at(c,e,day);due=dt.datetime.combine(dt.date.fromisoformat(day),dt.time.fromisoformat(terms['work_end']))
             if terms['work_end']<=terms['work_start']:due+=dt.timedelta(days=1)
             due=due.replace(tzinfo=core.workforce.zone(c,e['company_id'])).isoformat()
-            cur=c.execute('INSERT INTO supervisor_tasks(employee_id,supervisor_id,title,work_day,due_at,created_at) VALUES(?,?,?,?,?,?)',(e['id'],u['id'],title,day,due,core.now()));core.record(c,u,'supervisor_task_assign','employee',e['id'],{'task_id':cur.lastrowid});c.commit();return reply({'id':cur.lastrowid},201)
-        visible={e['id'] for e in core.visible_employees(c,u)}
-        return reply([dict(r) for r in c.execute('SELECT t.*,e.name employee_name FROM supervisor_tasks t JOIN employees e ON e.id=t.employee_id ORDER BY t.work_day DESC,t.id') if r['employee_id'] in visible and (u['role']!='manager' or r['supervisor_id']==u['id'])])
+            cur=c.execute('INSERT INTO supervisor_tasks(employee_id,supervisor_id,title,work_day,due_at,created_at) VALUES(?,?,?,?,?,?)',(e['id'],u['id'],title,day,due,core.now()))
+            task_notice(c,[r[0] for r in c.execute('SELECT id FROM users WHERE employee_id=? AND disabled=0',(e['id'],))],f'تم تكليفك بمهمة: {title}',core)
+            core.record(c,u,'supervisor_task_assign','employee',e['id'],{'task_id':cur.lastrowid});c.commit();return reply({'id':cur.lastrowid},201)
+        visible={e['id']:e for e in core.visible_employees(c,u)}
+        return reply([dict(r) for r in c.execute('SELECT t.*,e.name employee_name FROM supervisor_tasks t JOIN employees e ON e.id=t.employee_id ORDER BY t.work_day DESC,t.id') if r['employee_id'] in visible and (u['role']!='manager' or r['supervisor_id']==u['id'] or visible[r['employee_id']]['manager_id']==u['employee_id'])])
     if re.fullmatch('/api/supervisor-tasks/[0-9]+',path) and method=='POST':
         c.execute('BEGIN IMMEDIATE');d=h.input();r=c.execute('SELECT * FROM supervisor_tasks WHERE id=?',(int(path.rsplit('/',1)[1]),)).fetchone()
         if not r:core.fail('المهمة غير موجودة',404)
-        core.user_allowed_emp(c,u,r['employee_id']);action=d.get('action');note=str(d.get('note',''))[:2000]
+        e=core.user_allowed_emp(c,u,r['employee_id']);action=d.get('action');note=str(d.get('note',''))[:2000]
         if action=='submit' and u['role']=='employee' and r['employee_id']==u['employee_id'] and r['status']=='assigned':
             c.execute("UPDATE supervisor_tasks SET status='submitted',employee_note=?,submitted_at=? WHERE id=?",(note,core.now(),r['id']))
-        elif action in ('approve','return') and u['role']=='manager' and r['supervisor_id']==u['id'] and r['status']=='submitted':
+            recipients={r['supervisor_id'],*(row[0] for row in c.execute("SELECT id FROM users WHERE employee_id=? AND company_id=? AND role='manager' AND disabled=0",(e['manager_id'],e['company_id'])))}
+            task_notice(c,recipients,f"أكمل {e['name']} المهمة: {r['title']}",core)
+        elif action in ('approve','return') and (u['role']=='admin' or (u['role']=='manager' and e['manager_id']==u['employee_id'])) and r['status']=='submitted':
+            if action=='return' and not note.strip():core.fail('سبب الرفض مطلوب')
+            label='اعتماد' if action=='approve' else 'إرجاع'
+            task_notice(c,[row[0] for row in c.execute('SELECT id FROM users WHERE employee_id=? AND disabled=0',(e['id'],))],f"تم {label} المهمة: {r['title']}",core)
             c.execute('UPDATE supervisor_tasks SET status=?,review_note=?,approved_at=? WHERE id=?',('approved' if action=='approve' else 'assigned',note,core.now() if action=='approve' else None,r['id']))
         else:core.fail('الإجراء غير متاح لهذا الحساب أو الحالة',403)
         core.record(c,u,'supervisor_task_'+action,'employee',r['employee_id'],{'task_id':r['id'],'note':note});c.commit();return reply({'ok':True})

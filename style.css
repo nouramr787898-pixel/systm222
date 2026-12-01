@@ -278,3 +278,9 @@ html[dir="ltr"] .install-actions{direction:ltr}
  .request-records td::before{content:attr(data-label);display:block;color:var(--muted);font-size:.8em}
  .request-records td:nth-child(5){grid-column:1/-1}
 }
+
+.punch-overdue { padding:.7rem 1rem; border:1px solid #a52222; border-radius:.5rem; background:#fff0f0; color:#861919; font-weight:700 }
+#workspacePunchReminders { margin:1rem }
+.qualification-fields, .insurance-fields fieldset { display:grid; gap:.5rem; min-inline-size:0 }
+.insurance-fields fieldset[hidden] { display:none }
+.insurance-fields input[type=checkbox] { width:auto }

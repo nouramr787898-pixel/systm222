@@ -38,7 +38,7 @@ class RequestedBatchTests(unittest.TestCase):
         tid=out['id'];self.assertEqual(self.admin('supervisor-tasks/'+str(tid),{'action':'approve'})[0],403)
         with server.conn() as c:
             with self.assertRaises(server.AppError):server.requested_batch.checkout_guard(c,2,'2026-10-27',server)
-            server.requested_batch.checkout_guard(c,2,'2026-10-28',server)
+            with self.assertRaises(server.AppError):server.requested_batch.checkout_guard(c,2,'2026-10-28',server)
         self.assertEqual(self.employee('supervisor-tasks/'+str(tid),{'action':'submit','note':'تم'})[0],200)
         with server.conn() as c:
             with self.assertRaises(server.AppError):server.requested_batch.checkout_guard(c,2,'2026-10-27',server)

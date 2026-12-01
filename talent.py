@@ -13,6 +13,9 @@ def migrate(c):
         'CREATE TABLE IF NOT EXISTS training_records(id INTEGER PRIMARY KEY,employee_id INTEGER NOT NULL REFERENCES employees(id),title TEXT NOT NULL,due_on TEXT NOT NULL,status TEXT NOT NULL CHECK(status IN ("assigned","completed")),completed_on TEXT,evidence TEXT NOT NULL DEFAULT "",created_by INTEGER NOT NULL REFERENCES users(id),created_at TEXT NOT NULL)',
         'CREATE INDEX IF NOT EXISTS appraisal_reviewer ON appraisals(reviewer_id,status)',
     ]:c.execute(sql)
+    existing={r[1] for r in c.execute('PRAGMA table_info(appraisals)')}
+    for column in ('start_date','end_date','criterion_scores'):
+        if column not in existing:c.execute('ALTER TABLE appraisals ADD COLUMN '+column+' TEXT')
 
 
 def handle(h,c,u,path,method,core):
@@ -52,13 +55,17 @@ def handle(h,c,u,path,method,core):
             if not r or r['disabled'] or r['employee_id']==e['id'] or (r['role']=='manager' and (r['company_id']!=e['company_id'] or r['employee_id']!=e['manager_id'])):core.fail('المراجع يجب أن يكون الإدارة أو المشرف المباشر')
             permissions.company(c,r,e['company_id'],core)
             if r['role']=='admin' and permissions.profile(c,r) not in ('owner','hr'):core.fail('المراجع يجب أن يكون إدارة عامة أو موارد بشرية')
+            start=core.normalize_date(d.get('start_date'));end=core.normalize_date(d.get('end_date'))
+            if start or end:
+                if not start or not end or end<start:core.fail('تاريخ بداية ونهاية التقييم مطلوبان')
+                period=start+' / '+end
             if not period or len(period)>50 or not objectives or len(objectives)>4000:core.fail('الفترة والأهداف مطلوبة')
             if c.execute('SELECT 1 FROM appraisals WHERE employee_id=? AND period=?',(e['id'],period)).fetchone():core.fail('التقييم موجود لنفس الفترة')
-            cur=c.execute('INSERT INTO appraisals(employee_id,reviewer_id,period,objectives,status,created_by,created_at) VALUES(?,?,?,?,"draft",?,?)',(e['id'],reviewer,period,objectives,u['id'],core.now()));core.record(c,u,'appraisal_create','employee',e['id'],cur.lastrowid);c.commit();return reply({'id':cur.lastrowid},201)
+            cur=c.execute('INSERT INTO appraisals(employee_id,reviewer_id,period,objectives,status,created_by,created_at) VALUES(?,?,?,?,"draft",?,?)',(e['id'],reviewer,period,objectives,u['id'],core.now()));c.execute('UPDATE appraisals SET start_date=?,end_date=? WHERE id=?',(start,end,cur.lastrowid));core.record(c,u,'appraisal_create','employee',e['id'],cur.lastrowid);c.commit();return reply({'id':cur.lastrowid},201)
         result=[];visible={e['id'] for e in core.visible_employees(c,u)}
         for r in c.execute('SELECT a.*,e.name employee_name FROM appraisals a JOIN employees e ON e.id=a.employee_id ORDER BY a.id DESC'):
             if r['employee_id'] not in visible:continue
-            if u['role']=='admin' or r['reviewer_id']==u['id'] or (r['employee_id']==u['employee_id'] and r['status']!='draft'):result.append(dict(r))
+            if u['role']=='admin' or r['reviewer_id']==u['id'] or (r['employee_id']==u['employee_id'] and r['status']!='draft'):result.append({**dict(r),'criterion_scores':json.loads(r['criterion_scores']) if r['criterion_scores'] else None})
         return reply(result)
     if re.fullmatch('/api/appraisals/[0-9]+',path) and method=='POST':
         d=h.input();aid=int(path.rsplit('/',1)[1]);row=c.execute('SELECT * FROM appraisals WHERE id=?',(aid,)).fetchone()
@@ -67,8 +74,13 @@ def handle(h,c,u,path,method,core):
         if d.get('action')=='submit':
             if row['reviewer_id']!=u['id'] or row['status']!='draft':core.fail('التقييم للمراجع المعين قبل الإرسال فقط',403)
             score=int(d.get('score',0));review=str(d.get('review','')).strip()
+            scores=d.get('criterion_scores')
+            if row['start_date'] or scores is not None:
+                if not isinstance(scores,list) or len(scores)!=20 or any(type(value) is not int or not 1<=value<=5 for value in scores):
+                    core.fail('أدخل درجة من 1 إلى 5 لكل بند')
+                score=round(sum(scores)/len(scores))
             if not 1<=score<=5 or not review or len(review)>4000:core.fail('درجة 1–5 ومراجعة موثقة مطلوبتان')
-            c.execute('UPDATE appraisals SET status="submitted",score=?,review=?,submitted_at=? WHERE id=?',(score,review,core.now(),aid));event='submitted'
+            c.execute('UPDATE appraisals SET status="submitted",score=?,review=?,submitted_at=?,criterion_scores=? WHERE id=?',(score,review,core.now(),json.dumps(scores) if scores else None,aid));event='submitted'
         elif d.get('action')=='acknowledge':
             if row['employee_id']!=u['employee_id'] or row['status']!='submitted':core.fail('الإقرار للموظف المعني بعد إرسال التقييم',403)
             c.execute('UPDATE appraisals SET status="acknowledged",employee_comment=?,acknowledged_at=? WHERE id=?',(str(d.get('comment',''))[:4000],core.now(),aid));event='acknowledged'

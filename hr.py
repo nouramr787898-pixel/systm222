@@ -216,7 +216,7 @@ def notify(c,r,core,message,actor=None):
         recipients.update(row[0] for row in c.execute("SELECT id FROM users WHERE role='manager' AND employee_id=? AND company_id=?",(e['manager_id'],e['company_id'])))
         recipients.update(row[0] for row in c.execute("SELECT u.id FROM approval_delegations d JOIN users u ON u.employee_id=d.target_manager_id AND u.role='manager' WHERE d.source_manager_id=? AND d.company_id=? AND d.revoked=0 AND d.starts_on<=? AND d.ends_on>=?",(e['manager_id'],e['company_id'],core.TODAY().isoformat(),core.TODAY().isoformat())))
     employee=c.execute('SELECT name,employee_no FROM employees WHERE id=?',(r['employee_id'],)).fetchone()
-    kinds={'annual_leave':'إجازة سنوية','sick_leave':'إجازة مرضية','unpaid_leave':'إجازة غير مدفوعة','advance':'سلفة','permission':'استئذان','punch_fix':'تصحيح بصمة','termination':'إنهاء تعاقد','delegation':'انتداب','hr_contact':'تواصل مع الموارد البشرية','investigation':'تحقيق','open':'طلب مفتوح'}
+    kinds={'annual_leave':'إجازة سنوية','sick_leave':'إجازة مرضية','unpaid_leave':'إجازة غير مدفوعة','advance':'سلفة','permission':'استئذان','punch_fix':'تصحيح بصمة','termination':'إنهاء تعاقد','delegation':'انتداب','hr_contact':'تواصل مع الموارد البشرية','investigation':'تحقيق','open':'طلب مفتوح','overtime':'ساعات إضافية'}
     states={'approved':'موافقة','rejected':'رفض','review':'مراجعة','cancelled':'إلغاء','closed':'إغلاق','accepted':'قبول','declined':'رفض الموظف','manager_approved':'موافقة المشرف بانتظار الإدارة'}
     if message.startswith('تم تحديث الطلب: '):message='تم تحديث الطلب: '+states.get(message.split(': ',1)[1],message.split(': ',1)[1])
     message+=f" · {kinds.get(r['type'],r['type'])} · {employee['name']} · {employee['employee_no']} · طلب رقم {r['id']}"
@@ -320,7 +320,9 @@ def handle(h,c,u,path,method,core):
     if path=='/api/overtime':
         e=employee()
         if method=='POST':
-            admin();d=h.input();day=core.normalize_date(d.get('day'));status=d.get('status');note=str(d.get('note') or '').strip()
+            admin()
+            if c.execute('SELECT overtime_requires_request FROM companies WHERE id=?',(e['company_id'],)).fetchone()[0]:core.fail('اعتمد الساعات الإضافية من قسم الطلبات')
+            d=h.input();day=core.normalize_date(d.get('day'));status=d.get('status');note=str(d.get('note') or '').strip()
             row=c.execute('SELECT * FROM attendance WHERE employee_id=? AND day=?',(e['id'],day)).fetchone()
             if not row or not row['check_out'] or status not in ('approved','rejected') or not note:core.fail('يلزم سجل انصراف وقرار وملاحظات')
             def minute(value):
@@ -337,7 +339,7 @@ def handle(h,c,u,path,method,core):
             if c.execute('SELECT 1 FROM overtime_reviews WHERE employee_id=? AND day=?',(e['id'],day)).fetchone():core.fail('تمت مراجعة الوقت الإضافي لهذا اليوم بالفعل')
             c.execute('INSERT INTO overtime_reviews(employee_id,day,minutes,status,note,user_id,decided_at) VALUES(?,?,?,?,?,?,?)',(e['id'],day,minutes,status,note,u['id'],core.now()))
             core.record(c,u,'overtime_'+status,'employee',e['id'],day);c.commit()
-        return respond([dict(r) for r in c.execute('SELECT * FROM overtime_reviews WHERE employee_id=? ORDER BY day DESC',(e['id'],))])
+        return respond(core.workforce_extension.overtime_rows(c,e['id']))
     if path=='/api/email-outbox' and method=='GET':
         admin();scope=permissions.scope_company(c,u);profile=permissions.profile(c,u)
         rows=[]
@@ -366,11 +368,13 @@ def handle(h,c,u,path,method,core):
             if basis not in ('','30','calendar'):core.fail('أساس أجر اليوم غير صالح')
             minimum=int(d.get('advance_min_days',before['advance_min_days']));notice=int(d.get('notice_days',before['notice_days']))
             if not 0<=minimum<=365 or not 0<=notice<=365:core.fail('مدة غير صالحة')
-            changed=c.execute('UPDATE companies SET salary_basis=?,advance_min_days=?,notice_days=?,approval_mode=? WHERE id=?',(basis,minimum,notice,approval,co))
+            overtime=int(d.get('overtime_requires_request',before['overtime_requires_request']))
+            if overtime not in (0,1):core.fail('سياسة ساعات إضافية غير صالحة')
+            changed=c.execute('UPDATE companies SET salary_basis=?,advance_min_days=?,notice_days=?,approval_mode=?,overtime_requires_request=? WHERE id=?',(basis,minimum,notice,approval,overtime,co))
             if not changed.rowcount:core.fail('الشركة غير موجودة',404)
             workforce.save_policy(c,co,before,core)
             core.record(c,u,'policy_update','company',co,json.dumps({'salary_basis':basis,'advance_min_days':minimum,'notice_days':notice,'approval_mode':approval},ensure_ascii=False));c.commit()
-        row=c.execute('SELECT id,name,salary_basis,advance_min_days,notice_days,approval_mode FROM companies WHERE id=?',(co,)).fetchone()
+        row=c.execute('SELECT id,name,salary_basis,advance_min_days,notice_days,approval_mode,overtime_requires_request FROM companies WHERE id=?',(co,)).fetchone()
         if not row:core.fail('الشركة غير موجودة',404)
         return respond(dict(row))
     if path in ('/api/schedules','/api/sites','/api/holidays'):
@@ -563,13 +567,19 @@ def report_rows(c,u,qs,core):
             for r in core.visible_requests(c,u):
                 if r['employee_id']==e['id'] and in_range(r['created_at'][:10]):result.append({**base,**{k:r[k] for k in ['id','type','status','created_at','updated_at','notes']}})
         elif typ=='attendance':
+            approved={}
+            for item in core.workforce_extension.overtime_rows(c,e['id']):
+                if item['status']=='approved' and (item.get('request_id') or item['day'] not in approved):
+                    approved[item['day']]=item['minutes']
             for row in c.execute('SELECT * FROM attendance WHERE employee_id=? ORDER BY day',(e['id'],)):
                 if not in_range(row['day']):continue
                 metrics=workforce.attendance_metrics(c,e,row)
-                result.append({**base,'day':row['day'],'check_in':row['check_in'],'check_out':row['check_out'],**metrics,'source':row['source'],'day_status':'حضور مسجل','overtime_approved_minutes':c.execute("SELECT COALESCE(SUM(minutes),0) FROM overtime_reviews WHERE employee_id=? AND day=? AND status='approved'",(e['id'],row['day'])).fetchone()[0]})
+                result.append({**base,'day':row['day'],'check_in':row['check_in'],'check_out':row['check_out'],**metrics,'source':row['source'],'day_status':'حضور مسجل','overtime_approved_minutes':approved.pop(row['day'],0)})
             if start and end:
                 for absence in scan_absences(c,e,start,end,core):
-                    if absence['status']!='incomplete':result.append({**base,'day':absence['day'],'check_in':None,'check_out':None,'hours':0,'late':False,'early_out':False,'source':'absence_review','day_status':absence['status'],'overtime_approved_minutes':0})
+                    if absence['status']!='incomplete':result.append({**base,'day':absence['day'],'check_in':None,'check_out':None,'hours':0,'late':False,'early_out':False,'source':'absence_review','day_status':absence['status'],'overtime_approved_minutes':approved.pop(absence['day'],0)})
+            for day,minutes in approved.items():
+                if in_range(day):result.append({**base,'day':day,'check_in':None,'check_out':None,'hours':0,'late':False,'early_out':False,'source':'overtime','day_status':'ساعات إضافية معتمدة','overtime_approved_minutes':minutes})
         elif typ not in ('employees','contracts','leave','requests','salaries','attendance'):core.fail('نوع التقرير غير صالح')
     return result
 

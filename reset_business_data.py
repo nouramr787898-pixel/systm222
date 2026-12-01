@@ -24,12 +24,12 @@ CLEAR_TABLES=(
     'approval_delegations','company_policy_terms','import_previews','candidates','vacancies','appraisals','training_records',
     'loan_repayments','payroll_events','payroll_lines','payroll_runs','loans','pay_adjustments',
     'employee_terms','lifecycle_tasks','employee_assets','auth_sessions','login_limits',
-    'request_attachments','request_decisions','request_comments','employee_files',
+    'request_attachments','request_decisions','request_comments','employee_files','employee_insurance',
     'whatsapp_outbox','email_outbox','notifications','settlements','absences','overtime_reviews',
     'attendance','password_resets','employee_number_history','requests','contracts',
     'schedules','work_sites','holidays','employees','companies','audit',
 )
-KEEP_TABLES={'users','employee_number_sequence','schema_migrations','production_identity','admin_profiles','user_mfa','web_push_identity'}
+KEEP_TABLES={'users','employee_number_sequence','schema_migrations','production_identity','punch_reminder_settings','admin_profiles','user_mfa','web_push_identity'}
 
 
 def guard(database,expected_id):
