@@ -63,9 +63,9 @@ class CompanyGPSTests(unittest.TestCase):
         self.assertEqual(self.admin('companies/1',{'name':'الشركة المعدلة','gps_url':''})[0],200)
         with server.conn() as c:self.assertEqual(c.execute('SELECT latitude FROM companies WHERE id=1').fetchone()[0],30.1390381)
         self.assertEqual(self.admin('companies/1',{'name':'موقع جديد','gps_url':'https://google.com/maps?q=20,20'})[0],200)
-        self.assertEqual(self.employee('attendance',{'latitude':30.1390381,'longitude':31.2558794,'accuracy':10})[0],400)
-        self.assertEqual(self.employee('attendance',{'latitude':20,'longitude':20,'accuracy':10})[0],200)
-        self.assertEqual(self.employee('attendance',{'latitude':20,'longitude':20,'accuracy':10})[0],200)
+        self.assertEqual(self.employee('attendance',{'action':'check_in','latitude':30.1390381,'longitude':31.2558794,'accuracy':10})[0],400)
+        self.assertEqual(self.employee('attendance',{'action':'check_in','latitude':20,'longitude':20,'accuracy':10})[0],200)
+        self.assertEqual(self.employee('attendance',{'action':'check_out','latitude':20,'longitude':20,'accuracy':10})[0],409)
 
     def test_reject_bad_link_without_changing_location(self):
         self.assertEqual(self.admin('companies/1',{'name':'bad','gps_url':'https://evil.test/'})[0],400)

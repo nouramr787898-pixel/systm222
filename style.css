@@ -106,3 +106,23 @@
  .login-card{padding:24px 18px}.login-card h1{font-size:24px}
 }
 @media(min-width:661px){.nav-backdrop{display:none!important}}
+
+.punch-overdue {
+  border: 1px solid #a52222;
+  background: #fff0f0;
+  color: #861919;
+  padding: .7rem 1rem;
+  border-radius: .5rem;
+  font-weight: 700;
+}
+.punch-overdue:disabled { opacity: .65; }
+#punchReminder { margin: 1rem; }
+.insurance-fields fieldset {
+  border: 1px solid var(--border);
+  margin-block: .7rem;
+  padding: .7rem;
+  min-inline-size: 0;
+}
+.insurance-fields input[type=checkbox] { width: auto; }
+
+.qualification-fields { display: grid; align-content: start; gap: .5rem; min-width: 0; }

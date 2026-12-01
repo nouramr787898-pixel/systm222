@@ -82,7 +82,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(status,201)
         with server.conn() as c:
             c.execute('UPDATE companies SET latitude=NULL,longitude=NULL WHERE id=1')
-        self.assertEqual(self.employee('attendance',{'latitude':30,'longitude':31,'accuracy':10})[0],400)
+        self.assertEqual(self.employee('attendance',{'action':'check_in','latitude':30,'longitude':31,'accuracy':10})[0],400)
 
     def test_actor_snapshot_and_notification_details(self):
         rid=self.create('annual_leave',start_date='02/11/2026',end_date='03/11/2026')
@@ -260,15 +260,20 @@ class WorkflowTests(unittest.TestCase):
         self.assertGreater(self.employee('advance/preview')[1]['max_advance'],0)
 
     def test_geofence_on_both_checkin_and_checkout(self):
-        good={'latitude':30.1390381,'longitude':31.2558794,'accuracy':10}
+        good={'action':'check_in','latitude':30.1390381,'longitude':31.2558794,'accuracy':10}
         bad=[{**good,'latitude':0},{**good,'accuracy':101},{**good,'accuracy':float('nan')},{**good,'longitude':float('nan')}]
         for point in bad:self.assertEqual(self.employee('attendance',point)[0],400)
         self.assertEqual(self.manager('attendance',good)[0],403)
         self.assertEqual(self.employee('attendance',good)[1]['action'],'check_in')
         for point in bad:self.assertEqual(self.employee('attendance',point)[0],400)
         self.assertIsNone(self.employee('attendance')[1][0]['check_out'])
-        self.assertEqual(self.employee('attendance',good)[1]['action'],'check_out')
-        self.assertEqual(self.employee('attendance',good)[0],400)
+        task=self.manager('work-tasks?employee_id=2',{'action':'assign','day':server.TODAY().isoformat(),'title':'مهمة اختبار'})[1][0]
+        self.employee('work-tasks',{'action':'submitted','id':task['id']})
+        self.manager('work-tasks?employee_id=2',{'action':'approved','id':task['id']})
+        checkout={**good,'action':'check_out'}
+        for point in bad:self.assertEqual(self.employee('attendance',{**point,'action':'check_out'})[0],400)
+        self.assertEqual(self.employee('attendance',checkout)[1]['action'],'check_out')
+        self.assertEqual(self.employee('attendance',checkout)[0],409)
         self.assertEqual(self.employee('attendance')[1][0]['source'],'gps_geofence')
 
 

@@ -127,9 +127,12 @@ def main():
     for username,password,role,eid,label in ACCOUNTS:
         print(f'{label}: {username} / {password} | account_role={role}',flush=True)
     if args.open_browser:webbrowser.open(f'http://127.0.0.1:{args.port}')
+    reminders=server.workforce.start_reminders(server)
     try:http.serve_forever()
     except KeyboardInterrupt:pass
-    finally:http.server_close()
+    finally:
+        reminders.set()
+        http.server_close()
 
 
 if __name__=='__main__':

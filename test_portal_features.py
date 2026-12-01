@@ -18,7 +18,7 @@ class PortalFeatureTests(unittest.TestCase):
     def test_assistant_attendance_name_id_and_missing_punch(self):
         code,out=self.admin('assistant',{'question':'سارة خالد حضرت النهارده؟'})
         self.assertEqual(code,200);self.assertIn('لا توجد بصمة',out['answer'])
-        self.employee('attendance',{'latitude':30.1390381,'longitude':31.2558794,'accuracy':10})
+        self.employee('attendance',{'action':'check_in','latitude':30.1390381,'longitude':31.2558794,'accuracy':10})
         code,out=self.admin('assistant',{'question':'الموظف EH-0002 حاضر النهارده؟'})
         self.assertEqual(code,200);self.assertIn('نعم، مسجل له حضور',out['answer']);self.assertIn('شركة الأفق',out['answer'])
         with server.conn() as c:c.execute("UPDATE attendance SET check_in='09:00:01',check_out='10:02:04' WHERE employee_id=2")
@@ -82,12 +82,15 @@ class PortalFeatureTests(unittest.TestCase):
         b=self.admin('sites?company_id=1',{'name':'المكتب الثاني','latitude':31,'longitude':32,'radius':100})[1][-1]
         self.assertEqual(self.admin('employees/2',{'allowed_site_ids':[a['id'],b['id']]})[0],200)
         self.assertEqual(len(self.employee('attendance-sites')[1]),2)
-        gps={'latitude':30.1390381,'longitude':31.2558794,'accuracy':10}
+        gps={'action':'check_in','latitude':30.1390381,'longitude':31.2558794,'accuracy':10}
         self.assertEqual(self.employee('attendance',gps)[0],400)
         self.assertEqual(self.employee('attendance',{**gps,'site_id':99999})[0],403)
         self.assertEqual(self.employee('attendance',{**gps,'site_id':b['id']})[0],400)
         self.assertEqual(self.employee('attendance',{**gps,'site_id':a['id']})[0],200)
-        self.assertEqual(self.employee('attendance',{'latitude':31,'longitude':32,'accuracy':10,'site_id':b['id']})[0],200)
+        task=self.manager('work-tasks?employee_id=2',{'action':'assign','day':server.TODAY().isoformat(),'title':'فحص المواقع'})[1][0]
+        self.assertEqual(self.employee('work-tasks',{'action':'submitted','id':task['id']})[0],200)
+        self.assertEqual(self.manager('work-tasks?employee_id=2',{'action':'approved','id':task['id']})[0],200)
+        self.assertEqual(self.employee('attendance',{'action':'check_out','latitude':31,'longitude':32,'accuracy':10,'site_id':b['id']})[0],200)
         row=self.employee('attendance')[1][0]
         self.assertEqual(row['check_in_site'],'المكتب الأول');self.assertEqual(row['check_out_site'],'المكتب الثاني')
         self.assertEqual(self.admin('employees/2',{'allowed_site_ids':[99999]})[0],400)

@@ -1,7 +1,7 @@
 """EHKAM HR Portal - local functional prototype. Run: python server.py"""
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
-import hr, sys, calendar, gps_location, portal_features
+import hr, sys, calendar, gps_location, portal_features, workforce
 import sqlite3, json, os, hashlib, hmac, secrets, datetime, csv, io, threading, re, time, ssl, smtplib, urllib.request, urllib.parse, urllib.error, base64, html, math
 from email.message import EmailMessage
 from http.cookies import SimpleCookie
@@ -81,6 +81,10 @@ def init(seeder=None,allow_create=False):
     backup=DB.with_name(DB.name+'.before-hr-v2.bak')
     if backup.exists():raise RuntimeError('HR migration backup already exists; inspect before retrying')
     with sqlite3.connect(backup) as target:existing.backup(target)
+   elif v2 and not existing.execute("SELECT 1 FROM schema_migrations WHERE version='workforce-v1'").fetchone():
+    backup=DB.with_name(DB.name+'.before-hr-workforce-v1.bak')
+    if backup.exists():raise RuntimeError('Workforce migration backup already exists; inspect before retrying')
+    with sqlite3.connect(backup) as target:existing.backup(target)
  c=conn(allow_create=allow_create);c.executescript('''
  CREATE TABLE IF NOT EXISTS companies(id INTEGER PRIMARY KEY,name TEXT NOT NULL, name_en TEXT DEFAULT '',contract_end TEXT,city TEXT DEFAULT '', address TEXT DEFAULT '', latitude REAL, longitude REAL, geofence_radius REAL NOT NULL DEFAULT 100, archived INTEGER NOT NULL DEFAULT 0);
  CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('admin','manager','employee')),employee_id INTEGER,company_id INTEGER);
@@ -110,6 +114,7 @@ def init(seeder=None,allow_create=False):
  migrate_workflow(c)
  hr.migrate(c)
  portal_features.migrate(c)
+ workforce.migrate(c)
  portal_features.purge_expired(c,TODAY().isoformat())
  c.commit();c.close()
 
@@ -163,6 +168,7 @@ def normalize_date(value):
 
 
 def normalize_employee_fields(d):
+ workforce.graduation_year(d,sys.modules[__name__])
  for key in ('hire_date','contract_start','contract_end','birth_date'):
   if key in d:d[key]=normalize_date(d[key])
  if d.get('contract_start') and d.get('contract_end') and d['contract_end']<d['contract_start']:fail('نهاية العقد قبل بدايته')
@@ -358,7 +364,7 @@ def leave(c,e):
  return hr.leave(c,e,sys.modules[__name__])
 
 def visible_employees(c,u,include_archived=False):
- q='SELECT e.*,c.name company_name,(SELECT name FROM employees m WHERE m.id=e.manager_id) manager_name,(e.basic+e.housing+e.transport+e.other) gross_salary FROM employees e JOIN companies c ON c.id=e.company_id WHERE c.archived=0'
+ q='SELECT e.*,c.name company_name,c.overtime_requires_request,(SELECT name FROM employees m WHERE m.id=e.manager_id) manager_name,(e.basic+e.housing+e.transport+e.other) gross_salary FROM employees e JOIN companies c ON c.id=e.company_id WHERE c.archived=0'
  p=[]
  if u['role']=='admin' and include_archived:q=q.replace('WHERE c.archived=0','WHERE 1=1')
  if not include_archived:q+=' AND e.archived=0'
@@ -438,7 +444,7 @@ class Handler(BaseHTTPRequestHandler):
    return self.write((BASE/'index.html').read_bytes(),ctype='text/html')
   if method=='GET' and path=='/style.css':return self.write((BASE/'style.css').read_bytes(),ctype='text/css')
   if method=='GET' and path=='/i18n.js':return self.write((BASE/'i18n.js').read_bytes(),ctype='text/javascript')
-  if method=='GET' and path=='/hr-ui.js':return self.write((BASE/'hr-ui.js').read_bytes(),ctype='text/javascript')
+  if method=='GET' and path in ('/hr-ui.js','/workforce-ui.js'):return self.write((BASE/path[1:]).read_bytes(),ctype='text/javascript')
   if method=='GET' and path=='/app.js':return self.write((BASE/'app.js').read_bytes(),ctype='text/javascript')
   if method=='GET' and path in ('/ehkam-logo-transparent.png','/favicon.ico','/favicon.png','/ehkam-icon.png','/ehkam-logo-full.png'):
    return self.write((BASE/path.lstrip('/')).read_bytes(),ctype='image/x-icon' if path.endswith('.ico') else 'image/png')
@@ -574,6 +580,7 @@ class Handler(BaseHTTPRequestHandler):
       if uid==u['id']:SESSIONS.pop(token,None)
     record(c,u,'password_reset','user',u['id']);c.commit();return self.write({'ok':True})
    u=self.actor(c)
+   if workforce.handle(self,c,u,path,method,sys.modules[__name__]):return
    if portal_features.handle(self,c,u,path,method,sys.modules[__name__]):return
    if hr.handle(self,c,u,path,method,sys.modules[__name__]):return
    if path=='/api/supervisors' and method=='GET':
@@ -634,7 +641,7 @@ class Handler(BaseHTTPRequestHandler):
     username=str(d['name']).strip();newpw=str(d.get('login_password',''))
     if not username or len(username)>128 or any(ord(ch)<32 for ch in username) or len(newpw)<10 or len(newpw)>128:fail('اسم موظف صالح لا يتجاوز 128 حرفًا وكلمة مرور 10–128 حرفًا مطلوبان')
     if c.execute('SELECT 1 FROM users WHERE username=?',(username,)).fetchone():fail('اسم المستخدم مستخدم بالفعل')
-    extra_employee=['passport','nationality','birth_date','qualification','specialization','branch','iban','bank_name']
+    extra_employee=['passport','nationality','birth_date','qualification','graduation_year','specialization','branch','iban','bank_name']
     keys=extra_employee+['phone_country','phone_local','email','photo','company_id','name','name_en','employee_no','identity_no','job','department','manager_id','status','hire_date','contract_start','contract_end','basic','housing','transport','other','annual_entitlement','carryover','workweek','work_start','work_end','payment_method']
     values=[(country if k=='phone_country' else phone if k=='phone_local' else email if k=='email' else d.get(k)) for k in keys];defaults={'name_en':'','identity_no':'','job':'','department':'','manager_id':None,'status':'نشط','basic':0,'housing':0,'transport':0,'other':0,'annual_entitlement':21,'carryover':0,'workweek':'0,1,2,3,5,6','work_start':'09:00','work_end':'17:00','payment_method':'bank'}
     values=[defaults.get(k) if v is None else v for k,v in zip(keys,values)]
@@ -645,13 +652,14 @@ class Handler(BaseHTTPRequestHandler):
     except sqlite3.IntegrityError:fail('رقم الموظف مستخدم داخل هذه الشركة')
     if d.get('login_role','employee') not in ('employee','manager'):fail('نوع الحساب غير صالح')
     c.execute('INSERT INTO users(username,password_hash,role,employee_id,company_id) VALUES(?,?,?,?,?)',(username,hashpw(newpw),d.get('login_role','employee'),cur.lastrowid,co))
+    if 'insurance' in d:workforce.save_insurance(c,cur.lastrowid,d['insurance'],sys.modules[__name__])
     hr.ensure_contract(c,c.execute('SELECT * FROM employees WHERE id=?',(cur.lastrowid,)).fetchone())
     c.execute('UPDATE users SET display_name=? WHERE employee_id=?',(d['name'],cur.lastrowid))
     record(c,u,'create','employee',cur.lastrowid,d['name']);c.commit();return self.write({'id':cur.lastrowid,'employee_no':d['employee_no']},201)
    if path.startswith('/api/employees/') and method=='POST':
     if u['role']!='admin':fail('غير مصرح',403)
     eid=int(path.rsplit('/',1)[1]);e=user_allowed_emp(c,u,eid);d=normalize_employee_fields(self.input())
-    permitted={'allowed_site_ids','passport','nationality','birth_date','qualification','specialization','branch','iban','bank_name','phone_country','phone_local','email','schedule_id','site_id','photo','name','name_en','identity_no','job','department','manager_id','status','hire_date','contract_start','contract_end','basic','housing','transport','other','annual_entitlement','carryover','workweek','work_start','work_end','payment_method'}
+    permitted={'allowed_site_ids','passport','nationality','birth_date','qualification','graduation_year','specialization','branch','iban','bank_name','phone_country','phone_local','email','schedule_id','site_id','photo','name','name_en','identity_no','job','department','manager_id','status','hire_date','contract_start','contract_end','basic','housing','transport','other','annual_entitlement','carryover','workweek','work_start','work_end','payment_method'}
     if any(key in d for key in ('phone_country','phone_local','email')):
      country,phone,email=clean_contacts({**dict(e),**d});d.update(phone_country=country,phone_local=phone,email=email)
     for field,table in [('schedule_id','schedules'),('site_id','work_sites')]:
@@ -665,7 +673,7 @@ class Handler(BaseHTTPRequestHandler):
     changes={k:v for k,v in d.items() if k in permitted}
     start=changes.get('contract_start',e['contract_start']);end=changes.get('contract_end',e['contract_end'])
     if start and end and end<start:fail('نهاية العقد قبل بدايته')
-    if not changes:fail('لا توجد بيانات للتعديل')
+    if not changes and 'insurance' not in d:fail('لا توجد بيانات للتعديل')
     if 'photo' in changes:
      photo=changes['photo']
      if photo is not None and (not isinstance(photo,str) or len(photo)>300000 or not photo.startswith(('data:image/png;base64,','data:image/jpeg;base64,','data:image/webp;base64,'))):fail('صيغة الصورة غير مقبولة أو حجمها كبير')
@@ -673,7 +681,8 @@ class Handler(BaseHTTPRequestHandler):
      m=c.execute("SELECT e.company_id FROM employees e JOIN users u ON u.employee_id=e.id AND u.role='manager' AND u.company_id=e.company_id WHERE e.id=?",(changes['manager_id'],)).fetchone()
      if int(changes['manager_id'])==eid or not m or m['company_id']!=e['company_id']:fail('المشرف يجب أن يتبع نفس الشركة')
     if any(key in changes for key in ('contract_start','contract_end')) and c.execute('SELECT 1 FROM contracts WHERE employee_id=? AND closed_at IS NOT NULL',(eid,)).fetchone():fail('استخدم تجديد العقد للحفاظ على الأرصدة السابقة')
-    c.execute('UPDATE employees SET '+','.join(k+'=?' for k in changes)+' WHERE id=?',list(changes.values())+[eid])
+    if changes:c.execute('UPDATE employees SET '+','.join(k+'=?' for k in changes)+' WHERE id=?',list(changes.values())+[eid])
+    if 'insurance' in d:workforce.save_insurance(c,eid,d['insurance'],sys.modules[__name__])
     fresh=c.execute('SELECT * FROM employees WHERE id=?',(eid,)).fetchone()
     c.execute('UPDATE contracts SET start_date=?,end_date=?,entitlement=?,opening=? WHERE employee_id=? AND closed_at IS NULL',(fresh['contract_start'],fresh['contract_end'],fresh['annual_entitlement'],fresh['carryover'],eid))
     c.execute('UPDATE users SET display_name=? WHERE employee_id=?',(fresh['name'],eid))
@@ -702,10 +711,10 @@ class Handler(BaseHTTPRequestHandler):
     d=self.input();c.execute('BEGIN IMMEDIATE');eid=int(d.get('employee_id',u['employee_id'] or 0));e=user_allowed_emp(c,u,eid)
     if u['role']=='manager' and d.get('type') not in ('delegation','hr_contact'):fail('المشرف ينشئ الانتداب أو مراسلته الشخصية للموارد البشرية فقط',403)
     if u['role']=='employee' and eid!=u['employee_id']:fail('غير مصرح',403)
-    if u['role']!='manager' and d.get('type')=='delegation':fail('الانتداب يبدأ من المشرف فقط',403)
+    if u['role']=='employee' and d.get('type')=='delegation':fail('الانتداب من صلاحيات المشرف أو الإدارة',403)
     if d.get('type')=='hr_contact' and u['role']!='admin' and eid!=u['employee_id']:fail('يمكنك إرسال مراسلتك الشخصية فقط',403)
     attachments=validate_attachments(d.get('attachments',[]))
-    typ=d.get('type');allowed={'annual_leave','sick_leave','unpaid_leave','advance','permission','punch_fix','hr_contact','investigation','termination','delegation','open'}
+    typ=d.get('type');allowed={'annual_leave','sick_leave','unpaid_leave','advance','permission','punch_fix','hr_contact','investigation','termination','delegation','open','overtime'}
     if typ not in allowed:fail('نوع الطلب غير صالح')
     ended=hr.employment_end(c,e)
     if ended and ended<TODAY().isoformat() and typ not in ('punch_fix','hr_contact','open'):fail('انتهت خدمة الموظف؛ لا يمكن إنشاء طلب تشغيلي جديد')
@@ -734,10 +743,19 @@ class Handler(BaseHTTPRequestHandler):
      if not e['contract_end'] or (datetime.date.fromisoformat(e['contract_end'])-TODAY()).days<minimum:fail('مدة العقد المتبقية أقل من الحد المسموح في سياسة الشركة')
     if typ=='sick_leave' and not d.get('notes') and not attachments:fail('أضف ملاحظات أو مستندًا طبيًا')
     if typ=='punch_fix' and not a:fail('تاريخ التصحيح مطلوب')
-    if typ=='delegation' and u['employee_id']!=e['manager_id']:fail('يمكن للمشرف إصدار انتداب لموظفيه فقط')
+    if typ=='overtime':
+     if u['role']!='employee':fail('طلب الساعات الإضافية من حساب الموظف فقط',403)
+     if not c.execute('SELECT overtime_requires_request FROM companies WHERE id=?',(e['company_id'],)).fetchone()[0]:fail('الشركة لا تستخدم طلب اعتماد الساعات الإضافية')
+     if not a or (b and b!=a):fail('حدد تاريخًا واحدًا للساعات الإضافية')
+     minutes=int(str(d.get('overtime_minutes','0')))
+     if not 1<=minutes<=1440:fail('أدخل عدد دقائق بين 1 و1440')
+     if c.execute("SELECT 1 FROM requests WHERE employee_id=? AND start_date=? AND type='overtime' AND status IN ('new','review','approved')",(eid,a)).fetchone():fail('يوجد طلب ساعات إضافية لهذا التاريخ')
+     b=a;detail['overtime_minutes']=minutes
+    if typ=='delegation' and u['role']=='manager' and u['employee_id']!=e['manager_id']:fail('يمكن للمشرف إصدار انتداب لموظفيه فقط')
     ts=now();cur=c.execute('''INSERT INTO requests(company_id,employee_id,type,start_date,end_date,days,amount,installment,notes,created_by,approver_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)''',(e['company_id'],eid,typ,a,b,days,amount,inst,str(d.get('notes','')),u['id'],e['manager_id'],ts,ts))
     c.execute('UPDATE requests SET details=?,contract_id=? WHERE id=?',(json.dumps(detail,ensure_ascii=False),hr.ensure_contract(c,e),cur.lastrowid))
     hr.notify(c,c.execute('SELECT * FROM requests WHERE id=?',(cur.lastrowid,)).fetchone(),sys.modules[__name__],'تم تسجيل طلب جديد',u)
+    if typ=='punch_fix':workforce.clear_punch_reminders(c,eid,a,detail.get('correction_type','both'))
     for name,mime,content in attachments:c.execute('INSERT INTO request_attachments(request_id,name,mime,content) VALUES(?,?,?,?)',(cur.lastrowid,name,mime,content))
     record(c,u,'create','request',cur.lastrowid,typ);c.commit();return self.write({'id':cur.lastrowid,'number':f'EH-{cur.lastrowid:06d}'},201)
    if re.fullmatch(r'/api/requests/[0-9]+',path) and method=='POST':
@@ -754,7 +772,7 @@ class Handler(BaseHTTPRequestHandler):
     if action in ('review','approved','rejected','closed'):
      if u['role']=='employee' or u['employee_id']==e['id']:fail('لا يمكن اعتماد طلبك',403)
      if u['role']=='manager' and e['manager_id']!=u['employee_id']:fail('ليس من موظفيك',403)
-     if r['type']=='delegation':fail('الانتداب ينتظر قبول أو رفض الموظف')
+     if r['type']=='delegation' and action=='approved':fail('اختر المراجعة؛ قبول الانتداب من الموظف')
     if action in ('accepted','declined'):
      if r['type']!='delegation' or u['role']!='employee' or u['employee_id']!=r['employee_id']:fail('فقط الموظف المعني ينتدبه المدير',403)
      if action=='declined' and not str(d.get('note','')).strip():fail('اذكر سبب رفض الانتداب',400)
@@ -793,6 +811,7 @@ class Handler(BaseHTTPRequestHandler):
      if check_in:
       c.execute("UPDATE absences SET status='reversed',note=COALESCE(note,'') || ' | approved punch correction' WHERE employee_id=? AND day=? AND status='approved'",(e['id'],r['start_date']))
       record(c,u,'absence_reversed_by_correction','employee',e['id'],r['start_date'])
+    if r['type']=='delegation' and action=='accepted':hr.reconcile_absences(c,e['id'],r['start_date'],r['end_date'],sys.modules[__name__])
     if r['type'] in ('annual_leave','sick_leave','unpaid_leave') and action in ('approved','cancelled'):
      hr.reconcile_absences(c,e['id'],r['start_date'],r['end_date'],sys.modules[__name__])
     hr.notify(c,r,sys.modules[__name__],'تم تحديث الطلب: '+decision_status,u)
@@ -839,13 +858,19 @@ class Handler(BaseHTTPRequestHandler):
     if distance>radius:fail('أنت خارج نطاق البصمة المسموح. المسافة التقريبية '+str(round(distance))+' متر؛ النطاق '+str(round(radius))+' متر.')
     day=TODAY().isoformat();stamp=datetime.datetime.now().strftime('%H:%M:%S')
     row=c.execute('SELECT * FROM attendance WHERE employee_id=? AND day=?',(e['id'],day)).fetchone()
-    if not row:
-     c.execute('INSERT INTO attendance(employee_id,day,check_in,source,check_in_site) VALUES(?,?,?,?,?)',(e['id'],day,stamp,'gps_geofence',site['name']))
-     action='check_in';message='تم تسجيل الحضور بنجاح'
-    elif not row['check_out']:
-     c.execute('UPDATE attendance SET check_out=?,source=?,check_out_site=? WHERE id=?',(stamp,'gps_geofence',site['name'],row['id']))
-     action='check_out';message='تم تسجيل الانصراف بنجاح'
-    else:fail('تم تسجيل الحضور والانصراف لهذا اليوم بالفعل')
+    action=d.get('action')
+    if d.get('day') and d['day']!=day:fail('تغير يوم البصمة، أعد المحاولة',409)
+    if action not in ('check_in','check_out'):fail('نوع البصمة غير صالح')
+    if row and row[action]:fail('تم تسجيل هذه البصمة لهذا اليوم بالفعل',409)
+    if action=='check_in':
+     c.execute('''INSERT INTO attendance(employee_id,day,check_in,source,check_in_site) VALUES(?,?,?,?,?)
+       ON CONFLICT(employee_id,day) DO UPDATE SET check_in=excluded.check_in,source=excluded.source,check_in_site=excluded.check_in_site''',(e['id'],day,stamp,'gps_geofence',site['name']))
+     message='تم تسجيل الحضور بنجاح'
+    else:
+     if workforce.task_blocked(c,e['id'],day):fail('لا يمكن تسجيل الانصراف قبل اعتماد مهام اليوم',409)
+     c.execute('''INSERT INTO attendance(employee_id,day,check_out,source,check_out_site) VALUES(?,?,?,?,?)
+       ON CONFLICT(employee_id,day) DO UPDATE SET check_out=excluded.check_out,source=excluded.source,check_out_site=excluded.check_out_site''',(e['id'],day,stamp,'gps_geofence',site['name']))
+     message='تم تسجيل الانصراف بنجاح'
     record(c,u,action,'attendance',e['id'],'distance_m='+str(round(distance,1))+'; accuracy_m='+str(round(accuracy,1)))
     c.commit();return self.write({'ok':True,'action':action,'message':message,'distance_m':round(distance,1),'radius_m':radius,'time':stamp})
    if path=='/api/archive/history' and method=='GET':
@@ -890,6 +915,7 @@ if __name__=='__main__':
  validate_runtime_database();init()
  import notification_worker
  notification_worker.start_background(conn)
+ workforce.start_reminders(sys.modules[__name__])
  port=int(os.environ.get('PORT','8765'))
  print(f'EHKAM working local server: http://127.0.0.1:{port}');# Never print credentials into public hosting logs
  ThreadingHTTPServer(('0.0.0.0',port),Handler).serve_forever()

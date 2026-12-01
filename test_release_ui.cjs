@@ -6,7 +6,21 @@ async function login(role,user,password){await page.goto(process.env.EHKAM_TEST_
 async function logout(){await page.locator('#logout').click();await page.locator('#login').waitFor({state:'visible'})}
 await login('employee','employee_demo','DemoEmp@2026');await page.locator('.emp-profile').waitFor();assert((await page.locator('.emp-profile').innerText()).includes('سارة'));
 await page.locator('[data-nav=my_requests]').click();await page.locator('#personalRequest').click();await page.locator('[name=type]').selectOption('open');await page.locator('[name=title]').fill('اختبار إصدار تجريبي');await page.locator('[name=notes]').fill('طلب متصفح تجريبي');await page.locator('#modal [type=submit]').click();await page.locator('#modal').waitFor({state:'hidden'});
-await page.locator('[data-nav=attendance]').click();await page.locator('#geoPunch').click();await page.waitForFunction(()=>document.querySelector('#toast').textContent.includes('تم تسجيل الحضور بنجاح'));await page.waitForFunction(()=>document.querySelector('#geoPunch')&&!document.querySelector('#geoPunch').disabled);await page.locator('#geoPunch').click();await page.waitForFunction(()=>document.querySelector('#toast').textContent.includes('تم تسجيل الانصراف بنجاح'));await logout();
+await page.locator('[data-nav=attendance]').click();
+await page.locator('#geoPunch').click();
+await page.waitForFunction(()=>document.querySelector('#toast').textContent.includes('تم تسجيل الحضور بنجاح'));
+await page.locator('#geoCheckout:disabled').waitFor();await logout();
+await login('manager','supervisor_demo','DemoSuper@2026');
+await page.locator('[data-nav=work_tasks]').click();await page.locator('[name=taskEmployee]').selectOption('2');await page.locator('#assignTask').click();
+await page.locator('[name=title]').fill('مهمة المتصفح التجريبية');
+await page.locator('#modal [type=submit]').click();await page.locator('#modal').waitFor({state:'hidden'});await logout();
+await login('employee','employee_demo','DemoEmp@2026');await page.locator('[data-nav=work_tasks]').click();
+await page.locator('[data-task-action=submitted]').click();await page.locator('#main').getByText('بانتظار الاعتماد',{exact:false}).waitFor();await logout();
+await login('manager','supervisor_demo','DemoSuper@2026');
+await page.locator('[data-nav=work_tasks]').click();await page.locator('[name=taskEmployee]').selectOption('2');await page.locator('[data-task-action=approved]').click();
+await page.locator('#main').getByText('معتمدة',{exact:false}).waitFor();await logout();
+await login('employee','employee_demo','DemoEmp@2026');await page.locator('[data-nav=attendance]').click();
+await page.locator('#geoCheckout').click();await page.waitForFunction(()=>document.querySelector('#toast').textContent.includes('تم تسجيل الانصراف بنجاح'));await logout();
 await login('manager','supervisor_demo','DemoSuper@2026');await page.locator('#main button',{hasText:'التفاصيل'}).first().click();page.once('dialog',d=>d.accept('موافقة تجريبية'));await page.locator('[data-status=approved]').click();await page.locator('#modal').waitFor({state:'hidden'});await page.locator('#main button',{hasText:'التفاصيل'}).first().click();await page.locator('#modal').waitFor({state:'visible'});assert((await page.locator('#modal').innerText()).includes('supervisor_demo'));await page.locator('#closeModal').click();await logout();
 await login('admin','director_demo','DemoDirector@2026');await page.locator('.grid').waitFor();await logout();await login('admin','admin_demo','DemoAdmin@2026');await page.locator('.grid').waitFor();await page.screenshot({path:'/workspace/ehkam-demo-screen.png',fullPage:true});assert.deepEqual(errors,[]);console.log('PASS: all four demo logins, employee request, supervisor approval/history, geofence check-in and checkout; no browser JS errors');
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});

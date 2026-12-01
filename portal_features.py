@@ -67,7 +67,7 @@ def period(question,core):
     return start,end
 
 
-REQUEST_KINDS={'annual_leave':'إجازة سنوية','sick_leave':'إجازة مرضية','unpaid_leave':'إجازة غير مدفوعة','advance':'سلفة','permission':'استئذان','punch_fix':'تصحيح بصمة','termination':'إنهاء تعاقد','delegation':'انتداب','hr_contact':'تواصل مع الموارد البشرية','investigation':'تحقيق','open':'طلب مفتوح'}
+REQUEST_KINDS={'annual_leave':'إجازة سنوية','sick_leave':'إجازة مرضية','unpaid_leave':'إجازة غير مدفوعة','advance':'سلفة','permission':'استئذان','punch_fix':'تصحيح بصمة','termination':'إنهاء تعاقد','delegation':'انتداب','hr_contact':'تواصل مع الموارد البشرية','investigation':'تحقيق','open':'طلب مفتوح','overtime':'ساعات إضافية'}
 REQUEST_STATES={'new':'قيد المراجعة','pending':'قيد المراجعة','review':'قيد المراجعة','approved':'مقبول','rejected':'مرفوض','manager_approved':'بانتظار الإدارة','cancelled':'ملغي','closed':'مغلق','accepted':'مقبول','declined':'مرفوض'}
 
 

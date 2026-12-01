@@ -21,10 +21,11 @@ CLEAR_TABLES=(
     'applications','vacancies','whatsapp_outbox',
     'request_attachments','request_decisions','request_comments','employee_files',
     'email_outbox','notifications','settlements','absences','overtime_reviews',
+    'employee_insurance','employee_evaluations','work_tasks',
     'attendance','password_resets','employee_number_history','requests','contracts',
     'schedules','work_sites','holidays','employees','companies','audit',
 )
-KEEP_TABLES={'users','employee_number_sequence','schema_migrations','production_identity'}
+KEEP_TABLES={'users','employee_number_sequence','schema_migrations','production_identity','punch_reminder_settings'}
 
 
 def guard(database,expected_id):

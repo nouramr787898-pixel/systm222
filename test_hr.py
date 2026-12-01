@@ -109,8 +109,8 @@ class HRTests(unittest.TestCase):
         code,sites=self.admin('sites?company_id=1',{'name':'موقع آخر','latitude':20,'longitude':20,'radius':100})
         self.assertEqual(code,200,sites)
         self.assertEqual(self.admin('employees/2',{'site_id':sites[0]['id']})[0],200)
-        self.assertEqual(self.employee('attendance',{'latitude':30.1390381,'longitude':31.2558794,'accuracy':10})[0],400)
-        self.assertEqual(self.employee('attendance',{'latitude':20,'longitude':20,'accuracy':10})[0],200)
+        self.assertEqual(self.employee('attendance',{'action':'check_in','latitude':30.1390381,'longitude':31.2558794,'accuracy':10})[0],400)
+        self.assertEqual(self.employee('attendance',{'action':'check_in','latitude':20,'longitude':20,'accuracy':10})[0],200)
         with server.conn() as c:c.execute("INSERT INTO companies(id,name) VALUES(2,'أخرى')")
         site=self.admin('sites?company_id=2',{'name':'أخرى','latitude':30,'longitude':30,'radius':100})[1][0]
         self.assertEqual(self.admin('employees/2',{'site_id':site['id']})[0],400)
